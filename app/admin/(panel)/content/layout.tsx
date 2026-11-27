@@ -6,6 +6,6 @@ import ContentShell from "./ContentShell";
 export default async function ContentLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireAdmin();
   // Co-editors see the shared item only, never the content menu or its counts.
-  if (!can(staff.role, "content")) return <>{children}</>;
+  if (!can(staff, "content")) return <>{children}</>;
   return <ContentShell counts={await counts()}>{children}</ContentShell>;
 }

@@ -8,13 +8,9 @@ import Sources, { type FurtherReadingItem } from "@/components/article/Sources";
 import { collectCitations, estimateReadingMinutes, type PortableBlock } from "@/lib/article";
 import { INSIGHT_CATEGORY_LABELS } from "@/lib/site";
 
-const PROJECT = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
-const DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET;
+import { imageRefUrl } from "@/lib/media";
 
-function assetUrl(ref?: string) {
-  const match = ref?.match(/^image-([a-f0-9]+-\d+x\d+)-([a-z0-9]+)$/i);
-  return match ? `https://cdn.sanity.io/images/${PROJECT}/${DATASET}/${match[1]}.${match[2]}` : null;
-}
+const assetUrl = (ref?: string) => imageRefUrl(ref);
 
 /** Shows unsaved work the way the article page will show it once published. */
 export default function ArticlePreview({ doc }: { doc: any }) {

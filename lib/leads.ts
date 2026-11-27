@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { getPool } from "@/lib/db";
+import { notifyPermission } from "@/lib/notify";
 import type { Attribution } from "@/lib/leadTypes";
 import { listingInfo } from "@/lib/listing";
 
@@ -199,6 +200,14 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
       ]
     );
     await client.query("COMMIT");
+    const who = input.name || input.phone || input.email || "Someone";
+    await notifyPermission("leads", {
+      kind: "lead.new",
+      title: `New enquiry from ${who}`,
+      body: [input.listingTitle, input.message].filter(Boolean).join(" · ").slice(0, 300) || null,
+      link: `/admin/leads/${lead.id}`,
+      meta: { id: lead.id },
+    });
     return lead;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -221,12 +230,13 @@ export async function recordWhatsAppClick(input: {
   if (!pool) return;
   const a = input.attribution;
   const listing = await listingInfo(input.listingSlug);
-  await pool.query(
+  const saved = await pool.query(
     `INSERT INTO lead_events (
        type, ref, path, placement, listing_title, listing_slug,
        referrer, utm_source, utm_medium, utm_campaign, meta, listing_type
      ) VALUES ('whatsapp_click', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-     ON CONFLICT (ref) WHERE type = 'whatsapp_click' AND ref IS NOT NULL DO NOTHING`,
+     ON CONFLICT (ref) WHERE type = 'whatsapp_click' AND ref IS NOT NULL DO NOTHING
+     RETURNING id`,
     [
       input.ref,
       input.path,
@@ -241,4 +251,14 @@ export async function recordWhatsAppClick(input: {
       listing?.listingType ?? null,
     ]
   );
+  if (saved.rowCount) {
+    const title = input.listingTitle ?? listing?.title ?? null;
+    await notifyPermission("whatsapp", {
+      kind: "whatsapp.click",
+      title: title ? `WhatsApp tap on ${title}` : "Someone tapped WhatsApp",
+      body: `Reference ${input.ref}. They appear as a lead once they send the message.`,
+      link: "/admin/whatsapp",
+      meta: { id: input.ref },
+    });
+  }
 }

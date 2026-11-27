@@ -1,0 +1,15 @@
+# Kaara media edge: caches Sanity images and videos at Cloudflare, and stores
+# files shared into the admin app in R2. Deploy with `npx wrangler deploy` here.
+name = "kaara-media"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+SANITY_PROJECT = "msvji5g0"
+SANITY_DATASET = "production"
+ALLOWED_ORIGINS = "https://kaararealtygroup.com,https://www.kaararealtygroup.com,https://kaara-realty-group.vercel.app,http://localhost:3000,http://localhost:3100"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "kaara-media"

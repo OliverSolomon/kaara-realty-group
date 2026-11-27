@@ -1,5 +1,6 @@
 import { revalidatePath } from 'next/cache'
-import { type NextRequest, NextResponse } from 'next/server'
+import { after, type NextRequest, NextResponse } from 'next/server'
+import { SHARE_ORIGIN } from '@/lib/seo'
 import { parseBody } from 'next-sanity/webhook'
 
 /**
@@ -35,6 +36,14 @@ export async function POST(req: NextRequest) {
     }
 
     revalidatePath('/', 'layout')
+
+    // Build the share card now, so the first WhatsApp preview of a new or edited listing is instant.
+    const slug = (body as { slug?: { current?: string } } | undefined)?.slug?.current
+    const kind = body?._type === 'property' ? 'property' : body?._type === 'post' ? 'insight' : null
+    if (kind && slug) {
+      const origin = SHARE_ORIGIN
+      after(() => fetch(`${origin}/og/${kind}/${encodeURIComponent(slug)}`).catch(() => undefined))
+    }
 
     return NextResponse.json({
       revalidated: true,

@@ -3,6 +3,7 @@
 import { confirmDialog, linkProblem, promptDialog } from "@/components/admin/Dialogs";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast as notifyToast } from "sonner";
 import {
   PiArchive,
   PiArrowBendUpLeft,
@@ -29,6 +30,7 @@ import {
 } from "react-icons/pi";
 import type { MailKind } from "@/lib/mail/sort";
 import { fitFrame, messageDocument } from "@/lib/mail/view";
+import Select from "@/components/admin/Select";
 
 interface Account { id: string; label: string; email: string; auth_type?: string }
 interface Providers { google: boolean; microsoft: boolean }
@@ -47,7 +49,9 @@ interface Attachment { index: number; filename: string; size: number; contentTyp
 interface Message { uid: number; mailbox: string; messageId: string | null; references: string[]; subject: string; from: Addr[]; to: Addr[]; cc: Addr[]; date: string | null; html: string | null; text: string; attachments: Attachment[]; flagged?: boolean }
 interface Snippet { id: string; name: string; body_html: string }
 interface Settings { signature_html: string; undo_seconds: number }
-interface ComposeState { to: string; cc: string; bcc: string; subject: string; html: string; inReplyTo?: string | null; references?: string[]; individually?: boolean }
+interface ComposeState { to: string; cc: string; bcc: string; subject: string; html: string; inReplyTo?: string | null; references?: string[]; individually?: boolean; files?: File[]; accountId?: string }
+/** Vercel accepts 4.5 MB per request; base64 adds a third, so files stay under 2.5 MB in total. */
+const MAX_ATTACHMENTS = 2.5 * 1024 * 1024;
 
 type Bucket = "inbox" | "subscription" | "receipt" | "update";
 const BUCKETS: { key: Bucket; label: string }[] = [
@@ -132,9 +136,9 @@ export default function MailApp() {
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSend = useRef<(() => Promise<void>) | null>(null);
 
   const isInbox = boxes.find((box) => box.path === mailbox)?.special === "inbox" || mailbox === "INBOX";
   const visible = useMemo(() => {
@@ -174,7 +178,16 @@ export default function MailApp() {
     try {
       const data = await api<{ items: Row[]; total: number }>("list", { accountId, mailbox, query, offset, limit: 50 });
       setTotal(data.total);
-      setRows((current) => (offset ? [...current, ...data.items.filter((item) => !current.some((row) => row.uid === item.uid))] : data.items));
+      setRows((current) => {
+        if (offset) return [...current, ...data.items.filter((item) => !current.some((row) => row.uid === item.uid))];
+        // A background refresh updates the newest page and keeps anything older already loaded.
+        if (quiet && current.length > data.items.length) {
+          const fresh = new Set(data.items.map((item) => item.uid));
+          const oldest = Math.min(...data.items.map((item) => item.uid));
+          return [...data.items, ...current.filter((row) => !fresh.has(row.uid) && row.uid < oldest)];
+        }
+        return data.items;
+      });
       if (!quiet) setError("");
     } catch (failure) {
       if (!quiet) setError(failure instanceof Error ? failure.message : "Could not load mail.");
@@ -215,8 +228,7 @@ export default function MailApp() {
   }, [loadList]);
 
   const showToast = useCallback((text: string, undo?: () => void) => {
-    setToast({ text, undo });
-    if (!undo) setTimeout(() => setToast((current) => (current?.text === text ? null : current)), 4000);
+    notifyToast.success(text, undo ? { action: { label: "Undo", onClick: undo } } : undefined);
   }, []);
 
   const openMessage = useCallback(async (row: Row) => {
@@ -268,9 +280,10 @@ export default function MailApp() {
     let restored: ComposeState | null = null;
     if (!initial) {
       try { restored = JSON.parse(window.localStorage.getItem(DRAFT_KEY) || "null"); } catch { restored = null; }
+      if (restored?.accountId && restored.accountId !== accountId) restored = null;
     }
-    setCompose(restored ?? { to: "", cc: "", bcc: "", subject: "", html: signature, ...initial });
-  }, [signature]);
+    setCompose(restored ?? { to: "", cc: "", bcc: "", subject: "", html: signature, accountId, ...initial });
+  }, [signature, accountId]);
 
   const startReply = useCallback((message: Message, mode: "reply" | "all" | "forward") => {
     const mine = account?.email.toLowerCase();
@@ -298,7 +311,8 @@ export default function MailApp() {
   const queueSend = useCallback((payload: ComposeState & { attachments: { filename: string; contentBase64: string; contentType: string }[] }) => {
     const deliver = async () => {
       sendTimer.current = null;
-      setToast({ text: "Sending…" });
+      pendingSend.current = null;
+      notifyToast.loading("Sending…", { id: "mail-send" });
       try {
         await api("send", {
           accountId,
@@ -313,10 +327,10 @@ export default function MailApp() {
           attachments: payload.attachments,
         });
         try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* storage can be blocked */ }
-        showToast("Message sent.");
+        notifyToast.success("Message sent.", { id: "mail-send" });
         void loadList(0, true);
       } catch (failure) {
-        setToast(null);
+        notifyToast.error(failure instanceof Error ? failure.message : "The message was not sent.", { id: "mail-send" });
         setCompose(payload);
         setError(failure instanceof Error ? failure.message : "The message was not sent.");
       }
@@ -324,29 +338,41 @@ export default function MailApp() {
     setCompose(null);
     if (!settings.undo_seconds) return void deliver();
     sendTimer.current = setTimeout(deliver, settings.undo_seconds * 1000);
-    setToast({
-      text: `Sending in ${settings.undo_seconds} seconds.`,
-      undo: () => {
-        if (sendTimer.current) clearTimeout(sendTimer.current);
-        sendTimer.current = null;
-        setToast(null);
-        setCompose(payload);
+    pendingSend.current = deliver;
+    notifyToast(`Sending in ${settings.undo_seconds} seconds`, {
+      id: "mail-send",
+      duration: settings.undo_seconds * 1000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (sendTimer.current) clearTimeout(sendTimer.current);
+          sendTimer.current = null;
+          pendingSend.current = null;
+          setCompose(payload);
+        },
       },
     });
-  }, [accountId, loadList, settings.undo_seconds, showToast]);
+  }, [accountId, loadList, settings.undo_seconds]);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (sendTimer.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (sendTimer.current && pendingSend.current) {
+        clearTimeout(sendTimer.current);
+        void pendingSend.current();
+      }
+    };
   }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target.closest?.('[role="listbox"], [role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return;
       if (compose || showSettings) return;
       const row = openUid ? rows.find((item) => item.uid === openUid) : visible[cursor];
       const last = thread?.[thread.length - 1];
@@ -390,11 +416,9 @@ export default function MailApp() {
   const paneOpen = openUid !== null;
 
   return (
-    <div className="-mx-4 -my-6 flex h-[calc(100dvh-104px)] flex-col lg:-mx-8 lg:-my-8 lg:h-dvh">
+    <div className="-mx-4 -my-6 flex h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col overflow-hidden lg:-mx-8 lg:-my-8 lg:h-dvh">
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2">
-        <select aria-label="Mailbox account" value={accountId} onChange={(event) => { setAccountId(event.target.value); setMailbox("INBOX"); }} className="min-h-10 max-w-44 truncate border border-white/15 px-2 text-sm">
-          {accounts.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
-        </select>
+        <div className="w-48 max-w-full"><Select size="sm" value={accountId} onChange={(id) => { setAccountId(id); setMailbox("INBOX"); }} label="Mailbox account" options={accounts.map((item) => ({ value: item.id, label: item.email }))} /></div>
         <form className="flex min-w-40 flex-1 items-center gap-2 border border-white/15 px-3 focus-within:border-[#4f9d8f]" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}>
           <PiMagnifyingGlass size={15} className="shrink-0 text-white/40" aria-hidden="true" />
           <input ref={searchRef} aria-label="Search mail" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search mail" className="min-h-10 w-full min-w-0 bg-transparent text-sm outline-none" />
@@ -519,7 +543,7 @@ export default function MailApp() {
                             <a key={item.index} href={`/api/admin/mail?account=${accountId}&mailbox=${encodeURIComponent(message.mailbox)}&uid=${message.uid}&index=${item.index}`} className="inline-flex min-h-10 max-w-full items-center gap-2 border border-white/15 px-3 text-xs">
                               <PiPaperclip size={13} aria-hidden="true" />
                               <span className="truncate">{item.filename}</span>
-                              <span className="shrink-0 text-white/40">{Math.max(1, Math.round(item.size / 1024))} KB</span>
+                              <span className="shrink-0 text-white/40">{item.size < 1024 ? `${item.size} B` : item.size < 1048576 ? `${Math.round(item.size / 1024)} KB` : `${(item.size / 1048576).toFixed(1)} MB`}</span>
                             </a>
                           ))}
                         </div>
@@ -551,12 +575,6 @@ export default function MailApp() {
           onClose={() => setShowSettings(false)}
         />
       )}
-      {toast && (
-        <div role="status" className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-4 border border-[#4f9d8f]/60 bg-[#171232] px-4 py-3 text-sm shadow-2xl">
-          {toast.text}
-          {toast.undo && <button type="button" onClick={toast.undo} className="font-bold uppercase tracking-[0.12em] text-[#7fd0c1]">Undo</button>}
-        </div>
-      )}
     </div>
   );
 }
@@ -570,7 +588,7 @@ function Composer({ initial, fromEmail, snippets, onClose, onSend }: {
 }) {
   const [state, setState] = useState(initial);
   const [showCc, setShowCc] = useState(Boolean(initial.cc || initial.bcc));
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(initial.files ?? []);
   const [error, setError] = useState("");
   const editor = useRef<HTMLDivElement>(null);
 
@@ -582,7 +600,7 @@ function Composer({ initial, fromEmail, snippets, onClose, onSend }: {
     const timer = setInterval(() => {
       const html = editor.current?.innerHTML ?? "";
       if (!state.to && !state.subject && !editor.current?.textContent?.trim()) return;
-      try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...state, html })); } catch { /* storage can be blocked */ }
+      try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...state, files: undefined, html })); } catch { /* storage can be blocked */ }
     }, 3000);
     return () => clearInterval(timer);
   }, [state]);
@@ -595,14 +613,14 @@ function Composer({ initial, fromEmail, snippets, onClose, onSend }: {
   async function send() {
     if (!splitAddresses(state.to).length) return setError("Add at least one recipient.");
     const total = files.reduce((sum, file) => sum + file.size, 0);
-    if (total > 3 * 1024 * 1024) return setError("Attachments must total under 3 MB.");
+    if (total > MAX_ATTACHMENTS) return setError("Attachments must total under 2.5 MB. Share bigger files as a link from Shared instead.");
     const attachments = await Promise.all(files.map(async (file) => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let binary = "";
       for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
       return { filename: file.name, contentBase64: btoa(binary), contentType: file.type || "application/octet-stream" };
     }));
-    onSend({ ...state, html: editor.current?.innerHTML ?? "", attachments });
+    onSend({ ...state, html: editor.current?.innerHTML ?? "", files, attachments });
   }
 
   const discard = () => {
@@ -644,10 +662,7 @@ function Composer({ initial, fromEmail, snippets, onClose, onSend }: {
             <input type="file" multiple className="sr-only" onChange={(event) => { setFiles([...files, ...Array.from(event.target.files ?? [])].slice(0, 10)); event.target.value = ""; }} />
           </label>
           {snippets.length > 0 && (
-            <select aria-label="Insert snippet" value="" onChange={(event) => { const snippet = snippets.find((item) => item.id === event.target.value); if (snippet) format("insertHTML", snippet.body_html); }} className="ml-1 min-h-9 max-w-36 border border-white/15 px-2 text-xs">
-              <option value="">Snippets</option>
-              {snippets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <div className="ml-1 w-36"><Select size="sm" value="" placeholder="Snippets" onChange={(id) => { const snippet = snippets.find((item) => item.id === id); if (snippet) format("insertHTML", snippet.body_html); }} label="Insert snippet" options={snippets.map((item) => ({ value: item.id, label: item.name }))} /></div>
           )}
         </div>
         <div ref={editor} role="textbox" aria-multiline="true" aria-label="Message body" contentEditable suppressContentEditableWarning className="min-h-0 flex-1 overflow-y-auto bg-white p-4 text-[15px] leading-relaxed text-gray-900 outline-none [&_a]:text-blue-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-teal-600 [&_blockquote]:pl-3 [&_blockquote]:text-gray-500 [&_ul]:list-disc [&_ul]:pl-6" />
@@ -795,9 +810,7 @@ function SettingsPanel({ settings, snippets, accounts, providers, onSettings, on
           <button type="button" aria-label="Close" onClick={onClose} className={ICON_BUTTON}><PiX size={18} /></button>
         </div>
         <label className="mt-4 block text-xs text-white/60">Undo send
-          <select value={undo} onChange={(event) => setUndo(Number(event.target.value))} className={`${FIELD} mt-1.5`}>
-            {[0, 5, 10, 20, 30].map((value) => <option key={value} value={value}>{value ? `${value} seconds` : "Off"}</option>)}
-          </select>
+          <div className="mt-1.5"><Select value={String(undo)} onChange={(next) => setUndo(Number(next))} label="Undo send" options={[0, 5, 10, 20, 30].map((value) => ({ value: String(value), label: value ? `${value} seconds` : "Off" }))} /></div>
         </label>
         <label className="mt-4 block text-xs text-white/60">Signature
           <textarea rows={4} value={signature} onChange={(event) => setSignature(event.target.value)} className={`${FIELD} mt-1.5 resize-y`} />

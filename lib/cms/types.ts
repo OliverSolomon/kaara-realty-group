@@ -9,6 +9,8 @@ export interface CmsField {
   max?: number;
   hidden?: boolean;
   showFor?: string[];
+  /** Shown only when a sibling field has one of these values, for example a video type. */
+  showWhen?: { field: string; values: string[] };
   initialValue?: unknown;
   rows?: number;
   list?: { title: string; value: string; group?: string }[];
@@ -117,7 +119,13 @@ export const CMS_STRUCTURE: (CmsNode | "divider")[] = [
   },
 ];
 
-export function fieldVisible(field: CmsField, document: Record<string, unknown>) {
+/** `parent` is the object the field sits in (the document itself for top-level fields). */
+export function fieldVisible(field: CmsField, document: Record<string, unknown>, parent: Record<string, unknown> = document) {
   if (field.hidden) return false;
-  return !field.showFor || field.showFor.includes(String(document.listingType ?? ""));
+  if (field.showFor && !field.showFor.includes(String(document.listingType ?? ""))) return false;
+  if (field.showWhen) {
+    const current = parent?.[field.showWhen.field] ?? document?.[field.showWhen.field];
+    if (!field.showWhen.values.includes(String(current ?? ""))) return false;
+  }
+  return true;
 }

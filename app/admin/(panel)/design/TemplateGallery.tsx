@@ -5,6 +5,7 @@ import { PiCheck, PiX } from "react-icons/pi";
 import { CampaignIcon, FormatIcons } from "./TemplateIcons";
 import { DesignPreview } from "@canvix/components/design-preview";
 import { ensureDocumentFonts } from "@canvix/lib/fonts/loader";
+import Select from "@/components/admin/Select";
 import {
   allEstateSpecs,
   buildEstatePage,
@@ -70,16 +71,9 @@ function Preview({ spec, listing, photo, scale }: { spec: EstateSpec; listing: E
   );
 }
 
-function ListingOptions({ listings }: { listings: EstateListing[] }) {
-  return GROUPS.map((group) => {
-    const items = listings.filter((item) => item.listingType === group.type);
-    return items.length ? (
-      <optgroup key={group.type} label={group.label}>
-        {items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </optgroup>
-    ) : null;
-  });
-}
+const listingOptions = (listings: EstateListing[]) =>
+  GROUPS.flatMap((group) => listings.filter((item) => item.listingType === group.type).map((item) => ({ value: item.id, label: item.title, group: group.label })));
+
 
 export default function TemplateGallery({ listings, query }: { listings: EstateListing[]; query: string }) {
   const [campaign, setCampaign] = useState<CampaignId | "all">("all");
@@ -192,10 +186,7 @@ export default function TemplateGallery({ listings, query }: { listings: EstateL
         {listings.length > 0 && (
           <label className="block min-w-0 text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">
             Property
-            <select value={listingId} onChange={(event) => { setListingId(event.target.value); setShown(PAGE); }} className="mt-1.5 block min-h-11 w-full min-w-0 border border-white/15 px-3 text-sm font-normal normal-case tracking-normal outline-none focus:border-[#4f9d8f]">
-              <option value={MIX}>All properties</option>
-              <ListingOptions listings={listings} />
-            </select>
+            <div className="mt-1.5 font-normal normal-case tracking-normal"><Select value={listingId} onChange={(next) => { setListingId(next); setShown(PAGE); }} label="Property" options={[{ value: MIX, label: "All properties" }, ...listingOptions(listings)]} /></div>
           </label>
         )}
       </div>
@@ -246,9 +237,7 @@ export default function TemplateGallery({ listings, query }: { listings: EstateL
               {listings.length > 0 && (
                 <label className="block text-xs text-white/55">
                   Property
-                  <select value={open.listing.id} onChange={(event) => { const next = listings.find((item) => item.id === event.target.value); if (next) setOpen({ ...open, listing: next, photo: 0 }); }} className="mt-1 block min-h-11 w-full min-w-0 border border-white/15 px-3 text-sm outline-none focus:border-[#4f9d8f]">
-                    <ListingOptions listings={listings} />
-                  </select>
+                  <div className="mt-1"><Select value={open.listing.id} onChange={(id) => { const next = listings.find((item) => item.id === id); if (next) setOpen({ ...open, listing: next, photo: 0 }); }} label="Property" options={listingOptions(listings)} /></div>
                 </label>
               )}
               {open.listing.photos.length > 1 && (

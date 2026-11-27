@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     const itemId = text(body.itemId, 200);
     if (!kind || !itemId) return bad("Invalid item.");
     // Only people whose role covers the module can invite others. Co-editors cannot re-share.
-    if (!can(admin.role, kind)) return bad("Unauthorized", 401);
+    if (!can(admin, kind)) return bad("Unauthorized", 401);
     const title = await itemTitle(kind, itemId);
     if (!title) return bad("Save this item before sharing it.", 404);
 
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       if (!isOwnerEmail(email)) {
         const known = await db().query("SELECT 1 FROM staff_users WHERE email = $1", [email]);
         if (!known.rowCount) {
-          if (can(admin.role, "users")) {
+          if (can(admin, "users")) {
             tempPassword = await ensureLogin(email, "");
             await syncLogin(email, "guest", false);
             await db().query("INSERT INTO staff_users (email, role, created_by) VALUES ($1, 'guest', $2)", [email, admin.email]);

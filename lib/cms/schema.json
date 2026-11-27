@@ -2172,14 +2172,24 @@
      "title": "External Video URL",
      "type": "url",
      "description": "A direct link to an .mp4 or .webm file (for example a Cloudinary video URL). Cloudinary links are served at best quality automatically. Page links from Google Drive, YouTube or Vimeo are not video files and play at reduced quality or not at all.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "url"
+      ]
+     }
     },
     {
      "name": "videoFile",
      "title": "Video File",
      "type": "file",
      "description": "Upload the original export, not a copy sent through WhatsApp, email or a phone share sheet (those are recompressed). Best results: MP4 (H.264), 1920×1080 or 2560×1440, 8 to 15 Mbps, 10 to 30 seconds, no audio needed. iPhone .mov files are often HEVC and will not play in Chrome or on Android; export them as MP4 first.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "file"
+      ]
+     }
     }
    ]
   },
@@ -2220,14 +2230,24 @@
      "title": "External Video URL",
      "type": "url",
      "description": "A direct link to an .mp4 or .webm file (for example a Cloudinary video URL). Cloudinary links are served at best quality automatically. Page links from Google Drive, YouTube or Vimeo are not video files and play at reduced quality or not at all.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "url"
+      ]
+     }
     },
     {
      "name": "videoFile",
      "title": "Video File",
      "type": "file",
      "description": "Upload the original export, not a copy sent through WhatsApp, email or a phone share sheet (those are recompressed). Best results: MP4 (H.264), 1920×1080 or 2560×1440, 8 to 15 Mbps, 10 to 30 seconds, no audio needed. iPhone .mov files are often HEVC and will not play in Chrome or on Android; export them as MP4 first.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "file"
+      ]
+     }
     }
    ]
   },
@@ -2330,7 +2350,12 @@
          "title": "Property Types",
          "type": "array",
          "description": "A listing matches if it carries any one of these types.",
-         "showFor": [],
+         "showWhen": {
+          "field": "mode",
+          "values": [
+           "types"
+          ]
+         },
          "list": [
           {
            "title": "Penthouse",
@@ -2382,7 +2407,12 @@
          "title": "Price Ceiling",
          "type": "number",
          "description": "Numbers only, in Kenyan shillings. 20000000 shows everything under Ksh 20 million.",
-         "showFor": []
+         "showWhen": {
+          "field": "mode",
+          "values": [
+           "maxPrice"
+          ]
+         }
         }
        ]
       }
@@ -2450,14 +2480,24 @@
      "title": "External Video URL",
      "type": "url",
      "description": "A direct link to an .mp4 or .webm file (for example a Cloudinary video URL). Cloudinary links are served at best quality automatically. Page links from Google Drive, YouTube or Vimeo are not video files and play at reduced quality or not at all.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "url"
+      ]
+     }
     },
     {
      "name": "videoFile",
      "title": "Video File",
      "type": "file",
      "description": "Upload the original export, not a copy sent through WhatsApp, email or a phone share sheet (those are recompressed). Best results: MP4 (H.264), 1920×1080 or 2560×1440, 8 to 15 Mbps, 10 to 30 seconds, no audio needed. iPhone .mov files are often HEVC and will not play in Chrome or on Android; export them as MP4 first.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "file"
+      ]
+     }
     }
    ]
   },
@@ -2499,14 +2539,24 @@
      "title": "External Video URL",
      "type": "url",
      "description": "A direct link to an .mp4 or .webm file (for example a Cloudinary video URL). Cloudinary links are served at best quality automatically. Page links from Google Drive, YouTube or Vimeo are not video files and play at reduced quality or not at all.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "url"
+      ]
+     }
     },
     {
      "name": "videoFile",
      "title": "Video File",
      "type": "file",
      "description": "Upload the original export, not a copy sent through WhatsApp, email or a phone share sheet (those are recompressed). Best results: MP4 (H.264), 1920×1080 or 2560×1440, 8 to 15 Mbps, 10 to 30 seconds, no audio needed. iPhone .mov files are often HEVC and will not play in Chrome or on Android; export them as MP4 first.",
-     "showFor": []
+     "showWhen": {
+      "field": "type",
+      "values": [
+       "file"
+      ]
+     }
     }
    ]
   }

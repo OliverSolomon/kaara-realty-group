@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { audit, isOwnerEmail, requireAdmin } from "@/lib/auth/admin";
 import { ensureLogin, syncLogin } from "@/lib/auth/logins";
-import { isStaffRole, type StaffRole } from "@/lib/auth/roles";
+import { isPermission, isStaffRole, type StaffRole } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
 
 type Result = { ok: true; tempPassword?: string } | { ok: false; error: string };
@@ -86,6 +86,55 @@ export async function removeStaff(rawEmail: string) {
     if (!removed.rowCount) throw new Error("That person is not on the team.");
     await syncLogin(email, "sales", true);
     await audit(admin.email, "staff.removed", email);
+    revalidatePath("/admin/team");
+    return { ok: true };
+  });
+}
+
+/** Custom groups: a named set of modules. Team management stays with super admins. */
+export async function saveGroup(input: { id?: string; name: string; description: string; permissions: string[] }) {
+  return attempt(async () => {
+    const admin = await requireAdmin("users");
+    const name = input.name.trim().slice(0, 60);
+    if (!name) throw new Error("Name the group.");
+    const permissions = [...new Set(input.permissions.filter((permission) => isPermission(permission) && permission !== "users"))];
+    const description = input.description.trim().slice(0, 300);
+    try {
+      if (input.id) {
+        const updated = await db().query("UPDATE staff_groups SET name = $2, description = $3, permissions = $4, updated_at = now() WHERE id = $1", [input.id, name, description, permissions]);
+        if (!updated.rowCount) throw new Error("That group no longer exists.");
+      } else {
+        await db().query("INSERT INTO staff_groups (name, description, permissions, created_by) VALUES ($1, $2, $3, $4)", [name, description, permissions, admin.email]);
+      }
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") throw new Error("A group with that name already exists.");
+      throw error;
+    }
+    await audit(admin.email, input.id ? "group.updated" : "group.created", name, { permissions });
+    revalidatePath("/admin/team");
+    return { ok: true };
+  });
+}
+
+export async function deleteGroup(id: string) {
+  return attempt(async () => {
+    const admin = await requireAdmin("users");
+    const { rows } = await db().query<{ name: string }>("DELETE FROM staff_groups WHERE id = $1 RETURNING name", [id]);
+    if (!rows[0]) throw new Error("That group no longer exists.");
+    await audit(admin.email, "group.deleted", rows[0].name);
+    revalidatePath("/admin/team");
+    return { ok: true };
+  });
+}
+
+/** Put a person in a group (its modules replace their role's) or back on their role with null. */
+export async function setStaffGroup(rawEmail: string, groupId: string | null) {
+  return attempt(async () => {
+    const admin = await requireAdmin("users");
+    const email = targetEmail(rawEmail, admin.email);
+    const updated = await db().query("UPDATE staff_users SET group_id = $2, updated_at = now() WHERE email = $1", [email, groupId || null]);
+    if (!updated.rowCount) throw new Error("That person is not on the team.");
+    await audit(admin.email, "staff.group_changed", email, { groupId });
     revalidatePath("/admin/team");
     return { ok: true };
   });

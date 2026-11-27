@@ -197,3 +197,31 @@ export async function setClickArchived(form: FormData) {
   revalidatePath("/admin");
   revalidatePath("/admin/whatsapp");
 }
+
+/** Give a lead, or a WhatsApp tap that is not a lead yet, to one person. They are notified. */
+export async function assignWork(kind: "lead" | "click", id: string, email: string | null) {
+  const admin = await requireAdmin(kind === "lead" ? "leads" : "whatsapp");
+  const pool = getPool();
+  if (!pool) return { ok: false as const, error: "The database is not configured." };
+  const { listPeople } = await import("@/lib/people");
+  const target = email ? (await listPeople()).find((person) => person.email === email.toLowerCase()) : null;
+  if (email && !target) return { ok: false as const, error: "That person cannot sign in." };
+  const { rows } = kind === "lead"
+    ? await pool.query<{ label: string }>("UPDATE leads SET assigned_to = $2 WHERE id = $1 RETURNING coalesce(name, phone, email, ref) AS label", [id, target?.email ?? null])
+    : await pool.query<{ label: string }>("UPDATE lead_events SET assigned_to = $2 WHERE id = $1 AND type = 'whatsapp_click' RETURNING coalesce(listing_title, listing_slug, path, ref) AS label", [id, target?.email ?? null]);
+  if (!rows[0]) return { ok: false as const, error: "That item no longer exists." };
+  await audit(admin.email, `${kind}.assigned`, id, { to: target?.email ?? null });
+  if (target && target.email !== admin.email) {
+    const { notify } = await import("@/lib/notify");
+    await notify([target.email], {
+      kind: "lead.assigned",
+      actor: admin.email,
+      title: kind === "lead" ? `Lead for you: ${rows[0].label}` : `WhatsApp tap for you: ${rows[0].label}`,
+      body: kind === "lead" ? "Open it to follow up." : "Follow up when they message, or make them a lead.",
+      link: kind === "lead" ? `/admin/leads/${id}` : "/admin/whatsapp",
+      meta: { id },
+    });
+  }
+  revalidatePath("/admin");
+  return { ok: true as const };
+}

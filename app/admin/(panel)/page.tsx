@@ -1,7 +1,10 @@
 import { requireAdmin } from "@/lib/auth/admin";
+import { can } from "@/lib/auth/roles";
+import { listPeople } from "@/lib/people";
+import Pipeline from "./Pipeline";
 import Link from "next/link";
 import { PiMagnifyingGlass, PiWhatsappLogo } from "react-icons/pi";
-import { getStats, listLeads } from "@/lib/admin";
+import { assignedLeads, getStats, listLeads, pipelineClicks } from "@/lib/admin";
 import { KIND_LABELS, LEAD_STATUSES, STATUS_LABELS, replyTemplates, type LeadStatus } from "@/lib/leadTypes";
 import { whatsappLink } from "@/lib/site";
 import { sourceLabel, timeAgo } from "./format";
@@ -11,12 +14,18 @@ export default async function AdminInboxPage({
 }: {
   searchParams: Promise<{ status?: string; q?: string; interest?: string }>;
 }) {
-  await requireAdmin("leads");
+  const staff = await requireAdmin("leads");
   const params = await searchParams;
   const status = LEAD_STATUSES.includes(params.status as LeadStatus) ? (params.status as LeadStatus) : null;
   const q = (params.q || "").slice(0, 100);
   const interest = params.interest === "stay" ? "stay" : null;
-  const [stats, leads] = await Promise.all([getStats(), listLeads(status, q, interest)]);
+  const [stats, leads, clicks, mine, people] = await Promise.all([
+    getStats(),
+    listLeads(status, q, interest),
+    can(staff, "whatsapp") ? pipelineClicks() : Promise.resolve([]),
+    assignedLeads(staff.email),
+    listPeople(),
+  ]);
   // eslint-disable-next-line react-hooks/purity -- this server page renders per request.
   const now = Date.now();
 
@@ -94,11 +103,31 @@ export default async function AdminInboxPage({
         })}
       </nav>
 
+      {!status && !q && (
+        <Pipeline
+          emphasis={leads.length === 0}
+          canAssign={can(staff, "whatsapp")}
+          people={people.map(({ email, name, avatarUrl }) => ({ email, name, avatarUrl }))}
+          clicks={clicks.map((click) => ({
+            id: click.id,
+            ref: click.ref,
+            title: click.listing_title || (click.listing_slug ? click.listing_slug.replace(/-/g, " ") : click.path === "/stay" ? "Stay page" : click.path || "Website"),
+            where: click.placement === "floating" ? "Floating button" : click.placement === "page" ? "Page button" : click.placement || "Website",
+            stay: click.listing_type === "stay" || click.path === "/stay",
+            assignedTo: click.assigned_to,
+            ago: timeAgo(click.created_at, now),
+          }))}
+          assigned={mine.map((lead) => ({ id: lead.id, name: lead.name || lead.phone || lead.email || lead.ref, detail: [STATUS_LABELS[lead.status], lead.listing_title].filter(Boolean).join(" · "), ago: timeAgo(lead.last_activity_at, now) }))}
+        />
+      )}
+
       {leads.length === 0 ? (
-        <div className="mt-6 border border-white/10 bg-[#171232] px-6 py-14 text-center">
-          <h2 className="font-serif text-2xl">No leads here yet</h2>
-          <p className="mt-2 text-sm text-white/55">New enquiries appear here as soon as they are sent.</p>
-        </div>
+        status || q ? (
+          <div className="mt-6 border border-white/10 bg-[#171232] px-6 py-12 text-center">
+            <h2 className="font-serif text-2xl">No matching leads</h2>
+            <p className="mt-2 text-sm text-white/55">Try another status or search.</p>
+          </div>
+        ) : null
       ) : (
         <ul className="mt-6 divide-y divide-white/10 border border-white/10 bg-[#171232]">
           {leads.map((lead) => {

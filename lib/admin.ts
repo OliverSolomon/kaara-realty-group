@@ -171,3 +171,37 @@ export async function listClickTags() {
   );
   return rows;
 }
+
+export interface PipelineClick {
+  id: string;
+  ref: string;
+  path: string | null;
+  placement: string | null;
+  listing_title: string | null;
+  listing_slug: string | null;
+  listing_type: string | null;
+  assigned_to: string | null;
+  created_at: Date;
+}
+
+/** WhatsApp taps from the last 30 days that have not turned into a lead, newest first. */
+export async function pipelineClicks(limit = 12) {
+  const { rows } = await db().query<PipelineClick>(
+    `SELECT id::text, ref, path, placement, listing_title, listing_slug, listing_type, assigned_to, created_at
+       FROM lead_events
+      WHERE type = 'whatsapp_click' AND lead_id IS NULL AND archived_at IS NULL
+        AND created_at > now() - interval '30 days'
+      ORDER BY created_at DESC LIMIT $1`,
+    [limit]
+  );
+  return rows;
+}
+
+/** Leads given to this person that are still open. */
+export async function assignedLeads(email: string) {
+  const { rows } = await db().query<LeadRow & { assigned_to: string | null }>(
+    `SELECT ${LEAD_COLUMNS}, assigned_to FROM leads WHERE assigned_to = $1 AND status NOT IN ('won', 'lost') ORDER BY last_activity_at DESC LIMIT 20`,
+    [email]
+  );
+  return rows;
+}

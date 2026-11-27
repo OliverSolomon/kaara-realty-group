@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getPool } from "@/lib/db";
 import { phoneDigits } from "@/lib/leads";
 import { listingInfo, slugFromText } from "@/lib/listing";
+import { notify, notifyPermission } from "@/lib/notify";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 const REF_RE = /\bKR-[2-9A-HJ-NP-Z]{6}\b/;
@@ -170,6 +171,16 @@ async function saveInbound(message: InboundMessage, profileName: string | null) 
       [leadId, ref, title, slug, listingType, JSON.stringify({ text })]
     );
     await client.query("COMMIT");
+    const assigned = (await pool.query<{ assigned_to: string | null }>("SELECT assigned_to FROM leads WHERE id = $1", [leadId])).rows[0]?.assigned_to;
+    const input = {
+      kind: "whatsapp.message" as const,
+      title: `WhatsApp from ${profileName || `+${digits}`}`,
+      body: text?.slice(0, 300) ?? null,
+      link: `/admin/leads/${leadId}`,
+      meta: { id: leadId },
+    };
+    if (assigned) await notify([assigned], input);
+    else await notifyPermission("whatsapp", input);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;

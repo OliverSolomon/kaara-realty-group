@@ -193,7 +193,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
       headers: {
         "content-type": "image/jpeg",
         "content-length": String(jpeg.byteLength),
-        "cache-control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+        // Previews time out after a few seconds, so a card is served from cache and refreshed behind the scenes.
+        "cache-control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=2592000",
       },
     });
   } catch (error) {

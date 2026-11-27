@@ -192,6 +192,17 @@ export async function withImap<T>(account: MailAccount, work: (client: ImapFlow)
 const USE: Record<string, Special> = { "\\Sent": "sent", "\\Drafts": "drafts", "\\Trash": "trash", "\\Junk": "spam", "\\Archive": "archive", "\\All": "archive", "\\Flagged": "starred" };
 const ORDER: Special[] = ["inbox", "starred", "sent", "drafts", "archive", "spam", "trash", "other"];
 
+const folderCache = new Map<string, { at: number; boxes: MailboxInfo[] }>();
+
+/** Folder names rarely change; reuse them for five minutes instead of listing on every request. */
+export async function cachedFolders(account: MailAccount, client: ImapFlow) {
+  const hit = folderCache.get(account.id);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.boxes;
+  const boxes = classify(await client.list());
+  folderCache.set(account.id, { at: Date.now(), boxes });
+  return boxes;
+}
+
 export function classify(list: ListResponse[]): MailboxInfo[] {
   return list
     .filter((box) => !box.flags?.has("\\Noselect"))

@@ -19,6 +19,7 @@ import {
 } from "react-icons/pi";
 import { uploadAsset } from "@/lib/cms/upload";
 import { pagesFromImages, type DesignImage, type DesignLayout } from "@/lib/design/fromAssets";
+import Select from "@/components/admin/Select";
 
 export interface LibraryAsset {
   id: string;
@@ -72,7 +73,6 @@ const SIZES = [
 ];
 const MAX_SELECTED = 30;
 const CHIP = "min-h-11 shrink-0 border px-3 text-xs";
-const FIELD = "min-h-11 w-full border border-white/15 px-3 text-sm outline-none focus:border-[#4f9d8f]";
 
 const sizeLabel = (bytes: number | null) => (!bytes ? "" : bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const isPhoto = (asset: LibraryAsset) => asset.kind === "sanity.imageAsset" && Boolean(asset.width && asset.height);
@@ -383,13 +383,9 @@ function UseInDesign({ images, designs, onClose }: { images: DesignImage[]; desi
         <label className="mt-4 block text-xs text-white/55">
           {target === "new" ? "Size" : "Design"}
           {target === "new" ? (
-            <select value={size} onChange={(event) => setSize(Number(event.target.value))} className={`${FIELD} mt-1.5`}>
-              {SIZES.map((item, index) => <option key={item.label} value={index}>{item.label} ({item.width} × {item.height})</option>)}
-            </select>
+            <div className="mt-1.5"><Select value={String(size)} onChange={(next) => setSize(Number(next))} label="Size" options={SIZES.map((item, index) => ({ value: String(index), label: item.label, hint: `${item.width} × ${item.height}` }))} /></div>
           ) : (
-            <select value={designId} onChange={(event) => setDesignId(event.target.value)} className={`${FIELD} mt-1.5`}>
-              {designs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <div className="mt-1.5"><Select value={designId} onChange={setDesignId} label="Design" options={designs.map((item) => ({ value: item.id, label: item.name }))} /></div>
           )}
         </label>
 

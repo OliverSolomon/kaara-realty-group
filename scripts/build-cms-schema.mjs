@@ -56,16 +56,34 @@ function rules(validation) {
   return found;
 }
 
-function visibility(hidden) {
+/**
+ * Turns a Studio `hidden` function into data the admin editor can evaluate.
+ * First by listing type (showFor), then by a sibling field with fixed options,
+ * such as a video's "type" choosing between an upload and a link (showWhen).
+ * A rule that cannot be probed stays visible: hiding real content is worse.
+ */
+function visibility(hidden, siblings = []) {
   if (hidden === true) return { hidden: true };
   if (typeof hidden !== "function") return {};
-  const values = ["buy", "sell", "stay"];
-  try {
-    const shown = values.filter((listingType) => !hidden({ document: { listingType }, parent: {}, value: undefined }));
-    return shown.length === values.length ? {} : { showFor: shown };
-  } catch {
-    return {};
+  const test = (context) => {
+    try {
+      return !hidden({ value: undefined, ...context });
+    } catch {
+      return null;
+    }
+  };
+  const listingTypes = ["buy", "sell", "stay"];
+  const byListing = listingTypes.map((listingType) => test({ document: { listingType }, parent: {} }));
+  const shownTypes = listingTypes.filter((_, index) => byListing[index] === true);
+  if (shownTypes.length && shownTypes.length < listingTypes.length) return { showFor: shownTypes };
+  for (const sibling of siblings) {
+    const options = sibling.options?.list;
+    if (!sibling.name || !Array.isArray(options)) continue;
+    const values = options.map((item) => (typeof item === "string" ? item : item.value));
+    const shown = values.filter((value) => test({ parent: { [sibling.name]: value }, document: { [sibling.name]: value } }) === true);
+    if (shown.length && shown.length < values.length) return { showWhen: { field: sibling.name, values: shown } };
   }
+  return {};
 }
 
 function listOptions(list) {
@@ -79,7 +97,7 @@ function initial(value) {
   return undefined;
 }
 
-function convert(field, seen = []) {
+function convert(field, seen = [], siblings = []) {
   let source = field;
   let type = field.type;
   if (!BUILTIN.has(type) && named.has(type) && !seen.includes(type)) {
@@ -93,7 +111,7 @@ function convert(field, seen = []) {
     type,
     ...(source.description && typeof source.description === "string" ? { description: source.description } : {}),
     ...rules(source.validation),
-    ...visibility(source.hidden),
+    ...visibility(source.hidden, siblings),
   };
   const defaultValue = initial(source.initialValue);
   if (defaultValue !== undefined) out.initialValue = defaultValue;
@@ -103,14 +121,14 @@ function convert(field, seen = []) {
   if (typeof source.options?.source === "string") out.source = source.options.source;
   if (source.options?.maxLength) out.maxLength = source.options.maxLength;
   if (type === "reference") out.to = (source.to ?? []).map((item) => item.type);
-  if (source.fields) out.fields = source.fields.map((item) => convert(item, seen));
+  if (source.fields) out.fields = source.fields.map((item) => convert(item, seen, source.fields));
   if (type === "array") {
     const block = (source.of ?? []).find((item) => item.type === "block");
     if (block) {
       out.type = "portableText";
       out.styles = (block.styles ?? [{ title: "Normal", value: "normal" }]).map((item) => ({ title: item.title, value: item.value }));
     } else {
-      out.of = (source.of ?? []).map((item) => convert(item, seen));
+      out.of = (source.of ?? []).map((item) => convert(item, seen, source.of ?? []));
     }
   }
   return out;
@@ -121,7 +139,7 @@ for (const type of types.filter((item) => item.type === "document")) {
   documents[type.name] = {
     name: type.name,
     title: type.title ?? type.name,
-    fields: (type.fields ?? []).map((field) => convert(field)),
+    fields: (type.fields ?? []).map((field) => convert(field, [], type.fields ?? [])),
   };
 }
 const target = join(root, "lib/cms/schema.json");

@@ -266,7 +266,7 @@ async function handle(request: Request, context: Context) {
   const { path } = await context.params;
   const [family, ...rest] = path;
   const method = request.method;
-  if (!can(admin.role, "design") && !(await sharedDesignAllowed(admin.email, method, family, rest))) return json({ error: "Unauthorized" }, 401);
+  if (!can(admin, "design") && !(await sharedDesignAllowed(admin.email, method, family, rest))) return json({ error: "Unauthorized" }, 401);
   try {
     switch (family) {
       case "designs":

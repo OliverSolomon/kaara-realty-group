@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { PiArrowDown, PiArrowLeft, PiArrowUp, PiEye, PiFile, PiImage, PiPencilSimple, PiPlus, PiShareNetwork, PiTrash, PiUsers, PiX } from "react-icons/pi";
+import { PiArrowDown, PiArrowLeft, PiArrowUp, PiEye, PiPencilSimple, PiPlus, PiShareNetwork, PiTrash, PiUsers, PiX } from "react-icons/pi";
 import { confirmDialog, useUnsavedLinkGuard } from "@/components/admin/Dialogs";
 import { uploadAsset } from "@/lib/cms/upload";
 import { fieldVisible, type CmsDocumentType, type CmsField } from "@/lib/cms/types";
+import MediaPreview from "./MediaPreview";
+import Select from "@/components/admin/Select";
 
 const WordEditorDialog = dynamic(() => import("./WordEditorDialog"), { ssr: false });
 const SanityBodyEditor = dynamic(() => import("./SanityBodyEditor"), { ssr: false, loading: () => <p className="border border-white/15 p-4 text-sm text-white/50">Opening the editor…</p> });
@@ -24,8 +26,6 @@ const FIELD = "w-full border border-white/15 bg-transparent px-3 py-2.5 text-sm 
 const SMALL = "press flex h-9 w-9 shrink-0 items-center justify-center border border-white/15 text-white/65 hover:text-white disabled:opacity-30";
 const ADD = "press inline-flex min-h-10 items-center gap-2 border border-white/20 px-3 text-xs";
 const key = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-const PROJECT = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
-const DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET;
 
 async function cms(body: object) {
   const response = await fetch("/api/admin/cms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -35,10 +35,6 @@ async function cms(body: object) {
   return data;
 }
 
-function imageUrl(ref?: string) {
-  const match = ref?.match(/^image-([a-f0-9]+-\d+x\d+)-([a-z0-9]+)$/i);
-  return match ? `https://cdn.sanity.io/images/${PROJECT}/${DATASET}/${match[1]}.${match[2]}` : null;
-}
 
 const slugify = (text: string, max = 96) =>
   text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, max);
@@ -88,7 +84,7 @@ function AssetInput({ field, value, onChange, id }: { field: CmsField; value: Va
   const [error, setError] = useState("");
   const kind = field.type === "file" ? "file" : "image";
   const ref = value?.asset?._ref as string | undefined;
-  const preview = kind === "image" ? imageUrl(ref) ?? value?.externalUrl : null;
+  const isVideoField = /video/i.test(field.name);
 
   async function upload(file?: File) {
     if (!file) return;
@@ -108,15 +104,12 @@ function AssetInput({ field, value, onChange, id }: { field: CmsField; value: Va
   return (
     <div className="border border-white/10 p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex h-20 w-28 items-center justify-center overflow-hidden bg-white/5">
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview.includes("cdn.sanity.io") ? `${preview}?w=224&h=160&fit=crop&auto=format` : preview} alt="" className="h-full w-full object-cover" />
-          ) : kind === "image" ? <PiImage size={22} className="text-white/30" /> : <PiFile size={22} className={ref ? "text-[#7fd0c1]" : "text-white/30"} />}
+        <div className={ref || value?.externalUrl ? "w-full" : ""}>
+          <MediaPreview assetRef={ref} url={value?.externalUrl} kind={isVideoField ? "video" : kind} size={ref?.startsWith("image-") || (!ref && kind === "image") ? "sm" : "md"} />
         </div>
         <label className="press inline-flex min-h-10 cursor-pointer items-center border border-white/20 px-3 text-xs">
-          {busy ? `Uploading ${progress}%` : ref ? "Replace" : "Upload"}
-          <input id={id} type="file" accept={kind === "image" ? "image/jpeg,image/png,image/webp,image/gif" : "application/pdf,.docx,image/*"} disabled={busy} className="sr-only" onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
+          {busy ? `Uploading ${progress}%` : ref ? "Replace" : isVideoField ? "Upload video" : kind === "image" ? "Upload photo" : "Upload file"}
+          <input id={id} type="file" accept={kind === "image" ? "image/jpeg,image/png,image/webp,image/gif" : isVideoField ? "video/mp4,video/quicktime,video/webm" : "application/pdf,.docx,image/*,video/*"} disabled={busy} className="sr-only" onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
         </label>
         {ref && <button type="button" onClick={() => { const next = { ...value }; delete next.asset; delete next.hotspot; delete next.crop; onChange(Object.keys(next).filter((item) => !item.startsWith("_")).length ? next : undefined); }} className="min-h-10 px-2 text-xs text-[#f0a08a]">Remove</button>}
       </div>
@@ -180,7 +173,7 @@ function ReferenceInput({ field, value, onChange, id }: { field: CmsField; value
 const blockText = (block: Value) => (block.children ?? []).map((child: Value) => child.text ?? "").join("");
 
 /** Rich text opens in the full Word editor. Citations, callouts and images travel through it safely. */
-function PortableTextInput({ field, value, onChange }: { field: CmsField; value: Value; onChange: (value: Value) => void }) {
+function PortableTextInput({ field, value, onChange, document }: { field: CmsField; value: Value; onChange: (value: Value) => void; document?: Value }) {
   const bodyEditor = useContext(BodyEditorContext);
   const blocks: Value[] = Array.isArray(value) ? value : [];
   const [editing, setEditing] = useState(false);
@@ -191,7 +184,13 @@ function PortableTextInput({ field, value, onChange }: { field: CmsField; value:
   if (bodyEditor === "sanity") return <SanityBodyEditor value={blocks} onChange={(next) => onChange(next.length ? next : undefined)} />;
   return (
     <div className="border border-white/15 p-3">
-      {preview ? <p className="line-clamp-3 text-sm leading-relaxed text-white/65">{preview}</p> : <p className="text-sm text-white/40">Nothing written yet.</p>}
+      {preview || rich ? (
+        document ? (
+          <div className="max-h-[32rem] overflow-y-auto overscroll-contain border border-white/10 bg-[#100b28] p-3 sm:p-4">
+            <ArticlePreview doc={{ ...document, content: blocks }} />
+          </div>
+        ) : <p className="line-clamp-3 text-sm leading-relaxed text-white/65">{preview}</p>
+      ) : <p className="text-sm text-white/40">Nothing written yet.</p>}
       <p className="mt-2 text-xs text-white/40">{words} words{rich ? ` · ${rich} rich block${rich === 1 ? "" : "s"}` : ""}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => { setFile(null); setEditing(true); }} className="press min-h-11 border border-[#4f9d8f] bg-[#2e7d6f] px-4 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f4faf8]">Open Word editor</button>
@@ -200,7 +199,7 @@ function PortableTextInput({ field, value, onChange }: { field: CmsField; value:
           <input type="file" accept=".docx,.doc,.odt,.rtf,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={async (event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (!picked) return; if (blocks.length && !(await confirmDialog({ title: "Replace the current text?", body: `The article text will be replaced with ${picked.name}.`, confirmLabel: "Replace", danger: true }))) return; setFile(picked); setEditing(true); }} />
         </label>
       </div>
-      {editing && <WordEditorDialog title={field.title} value={blocks} file={file} onApply={(next) => onChange(next.length ? next : undefined)} onClose={() => setEditing(false)} />}
+      {editing && <WordEditorDialog title={field.title} value={blocks} file={file} doc={document} onApply={(next) => onChange(next.length ? next : undefined)} onClose={() => setEditing(false)} />}
     </div>
   );
 }
@@ -317,9 +316,12 @@ function SingleField({ field, value, onChange, document, id, bare = false }: { f
         </label>
       );
       break;
-    case "url":
-      control = <input id={id} type="url" value={value ?? ""} onChange={(event) => onChange(event.target.value)} placeholder="https://" className={FIELD} />;
+    case "url": {
+      const input = <input id={id} type="url" value={value ?? ""} onChange={(event) => onChange(event.target.value)} placeholder="https://" className={FIELD} />;
+      const media = /video|image|photo/i.test(field.name) || /^(externalImage|externalVideo)$/.test(String(document?._type ?? ""));
+      control = media && value ? <div className="grid gap-2">{input}<MediaPreview url={value} kind={/video/i.test(field.name) ? "video" : undefined} /></div> : input;
       break;
+    }
     case "email":
       control = <input id={id} type="email" value={value ?? ""} onChange={(event) => onChange(event.target.value)} className={FIELD} />;
       break;
@@ -348,12 +350,21 @@ function SingleField({ field, value, onChange, document, id, bare = false }: { f
       control = <ReferenceInput field={field} value={value} onChange={onChange} id={id} />;
       break;
     case "portableText":
-      control = <PortableTextInput field={field} value={value} onChange={onChange} />;
+      control = <PortableTextInput field={field} value={value} onChange={onChange} document={document} />;
       break;
     case "array":
       control = <ArrayInput field={field} value={value} onChange={onChange} document={document} id={id} />;
       break;
     case "object":
+      if ((field.name === "externalImage" || field.name === "externalVideo") && value?.url) {
+        control = (
+          <div className="grid gap-3">
+            <MediaPreview url={value.url} kind={field.name === "externalVideo" ? "video" : "image"} />
+            <Fields fields={field.fields ?? []} value={value ?? {}} document={document} prefix={id} onChange={(next) => onChange(Object.keys(next).some((item) => !item.startsWith("_")) ? next : undefined)} />
+          </div>
+        );
+        break;
+      }
       control = (
         <div className={bare ? "grid gap-3" : "grid gap-3 border border-white/10 p-3"}>
           <Fields fields={field.fields ?? []} value={value ?? {}} document={document} prefix={id} onChange={(next) => onChange(Object.keys(next).some((item) => !item.startsWith("_")) ? next : undefined)} />
@@ -362,10 +373,7 @@ function SingleField({ field, value, onChange, document, id, bare = false }: { f
       break;
     default:
       control = field.list ? (
-        <select id={id} value={value ?? ""} onChange={(event) => onChange(event.target.value)} className={FIELD}>
-          <option value="">Select</option>
-          {field.list.map((option) => <option key={option.value} value={option.value}>{option.title}</option>)}
-        </select>
+        <Select id={id} value={value ?? ""} onChange={(next) => onChange(next || undefined)} label={field.title} placeholder="Select" options={[...(field.required ? [] : [{ value: "", label: "None" }]), ...field.list.map((option) => ({ value: String(option.value), label: option.title, group: option.group }))]} />
       ) : (
         <input id={id} value={value ?? ""} maxLength={field.max} onChange={(event) => onChange(event.target.value)} className={FIELD} />
       );
@@ -376,7 +384,7 @@ function SingleField({ field, value, onChange, document, id, bare = false }: { f
 function Fields({ fields, value, onChange, document, prefix }: { fields: CmsField[]; value: Value; onChange: (value: Value) => void; document: Value; prefix: string }) {
   return (
     <>
-      {fields.filter((field) => fieldVisible(field, document)).map((field) => (
+      {fields.filter((field) => fieldVisible(field, document, value ?? {})).map((field) => (
         <SingleField key={field.name} field={field} id={`${prefix}-${field.name}`} value={value?.[field.name]} document={document} onChange={(next) => onChange(setOrRemove(value, field.name, next))} />
       ))}
     </>
@@ -498,13 +506,17 @@ export default function CmsEditor({ schema, initial, rev, hasPublished, hasDraft
                 <button type="button" aria-pressed={view === "preview"} onClick={() => setView("preview")} className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-xs ${view === "preview" ? "bg-[#2e7d6f] text-white" : "text-white/60"}`}><PiEye size={14} aria-hidden="true" /> Preview</button>
               </div>
               {view === "edit" && (
-                <label className="flex items-center gap-2 text-xs text-white/60">
-                  Editor
-                  <select aria-label="Choose editor" value={bodyEditor} onChange={async (event) => { const next = event.target.value as BodyEditor; if (!dirty || await confirmDialog({ title: "Switch editor?", body: "Your unsaved text is kept.", confirmLabel: "Switch" })) chooseEditor(next); }} className="min-h-11 border border-white/15 px-2 text-xs">
-                    <option value="sanity">Sanity editor (default)</option>
-                    <option value="word">Word editor</option>
-                  </select>
-                </label>
+                <div className="flex items-center gap-2 text-xs text-white/50">
+                  <span className="hidden sm:inline">Write in</span>
+                  <div className="relative grid grid-cols-2 border border-white/15" role="radiogroup" aria-label="Choose editor">
+                    <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1/2 bg-white/[0.09] transition-transform duration-200 [transition-timing-function:var(--ease-out-strong)] ${bodyEditor === "word" ? "translate-x-full" : ""}`} />
+                    {([["sanity", "Rich editor", "Inline, with images and embeds"], ["word", "Word", "Full document view"]] as const).map(([id, label, hint]) => (
+                      <button key={id} type="button" role="radio" aria-checked={bodyEditor === id} title={hint} onClick={async () => { if (bodyEditor === id) return; if (!dirty || await confirmDialog({ title: "Switch editor?", body: "Your unsaved text is kept.", confirmLabel: "Switch" })) chooseEditor(id); }} className={`relative min-h-11 px-3 text-xs transition-colors ${bodyEditor === id ? "text-white" : "text-white/55 hover:text-white/80"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </>
           )}
