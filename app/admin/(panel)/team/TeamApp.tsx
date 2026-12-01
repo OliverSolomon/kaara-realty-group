@@ -2,12 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { PiCopy, PiPencilSimple, PiPlus, PiShieldCheck, PiTrash, PiUsersFour } from "react-icons/pi";
+import { PiCopy, PiKey, PiPencilSimple, PiPlus, PiShieldCheck, PiTrash, PiUsersFour } from "react-icons/pi";
 import { Avatar } from "@/components/admin/Avatars";
 import { confirmDialog } from "@/components/admin/Dialogs";
 import Select from "@/components/admin/Select";
+import PasswordField from "@/components/admin/PasswordField";
 import Sheet from "@/components/admin/Sheet";
-import { addStaff, changeStaffRole, deleteGroup, removeStaff, saveGroup, setStaffActive, setStaffGroup } from "@/app/admin/team-actions";
+import { addStaff, changeStaffRole, deleteGroup, removeStaff, saveGroup, setStaffActive, setStaffGroup, setStaffPassword } from "@/app/admin/team-actions";
+import { passwordProblem } from "@/lib/auth/passwords";
 import { PERMISSIONS, ROLES, roleLabel, type Permission, type StaffRole } from "@/lib/auth/roles";
 
 export interface TeamMember {
@@ -28,21 +30,22 @@ export interface StaffGroup {
   members: number;
 }
 
-type Result = { ok: true; tempPassword?: string } | { ok: false; error: string };
+type Result = { ok: true; newLogin?: boolean } | { ok: false; error: string };
 const field = "min-h-11 w-full min-w-0 border border-white/15 bg-[#100b28] px-3 text-base outline-none focus:border-[#4f9d8f] sm:text-sm";
 const GROUP_PERMISSIONS = PERMISSIONS.filter((permission) => permission.id !== "users");
 
 export default function TeamApp({ members, me, pending = [], groups }: { members: TeamMember[]; me: string; pending?: string[]; groups: StaffGroup[] }) {
-  const [form, setForm] = useState({ email: "", name: "", role: "sales" as StaffRole, groupId: "" });
-  const [created, setCreated] = useState<{ email: string; password?: string } | null>(null);
+  const [form, setForm] = useState({ email: "", name: "", role: "sales" as StaffRole, groupId: "", password: "" });
+  const [created, setCreated] = useState<{ email: string; password: string; newLogin: boolean } | null>(null);
+  const [resetting, setResetting] = useState<{ email: string; name: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Omit<StaffGroup, "members" | "id"> & { id?: string } | null>(null);
   const [busy, start] = useTransition();
 
-  function run(work: () => Promise<Result>, done?: (password?: string) => void, success?: string) {
+  function run(work: () => Promise<Result>, done?: (newLogin?: boolean) => void, success?: string) {
     start(async () => {
       const result = await work();
       if (!result.ok) toast.error(result.error);
-      else { if (success) toast.success(success); done?.(result.tempPassword); }
+      else { if (success) toast.success(success); done?.(result.newLogin); }
     });
   }
 
@@ -56,36 +59,39 @@ export default function TeamApp({ members, me, pending = [], groups }: { members
 
       {created && (
         <div role="status" className="mt-4 border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 p-4 text-sm">
-          <p>{created.email} can now sign in.</p>
-          {created.password ? (
-            <>
-              <p className="mt-1 text-white/65">Share this temporary password privately. It is shown only once, and they can also sign in with an email code.</p>
-              <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 break-all bg-[#100b28] px-3 py-2 text-xs">{created.password}</code>
-                <button type="button" aria-label="Copy temporary password" onClick={() => { void navigator.clipboard.writeText(created.password!); toast.success("Copied"); }} className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"><PiCopy size={16} /></button>
-              </div>
-            </>
-          ) : <p className="mt-1 text-white/65">They already have a login, so they can use their existing password.</p>}
+          <p>{created.email} can now sign in with the password you set{created.newLogin ? "" : ", which replaced their old one"}.</p>
+          <p className="mt-1 text-white/65">Share it privately. It is shown here only until you leave this page.</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 break-all bg-[#100b28] px-3 py-2 text-xs">{created.password}</code>
+            <button type="button" aria-label="Copy password" onClick={() => { void navigator.clipboard.writeText(created.password).then(() => toast.success("Copied"), () => toast.error("Copy is blocked here")); }} className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"><PiCopy size={16} /></button>
+            <button type="button" onClick={() => setCreated(null)} className="min-h-11 shrink-0 px-3 text-xs text-white/55 hover:text-white">Done</button>
+          </div>
         </div>
       )}
 
       <form
-        className="mt-6 grid gap-3 border border-white/10 bg-[#171232] p-4 md:grid-cols-[1.3fr_1fr_1fr_1fr_auto] md:items-end"
+        id="add-staff"
+        className="mt-6 grid gap-3 border border-white/10 bg-[#171232] p-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1fr_0.9fr_0.9fr]"
         onSubmit={(event) => {
           event.preventDefault();
           const email = form.email.trim().toLowerCase();
-          run(() => addStaff(form.email, form.name, form.role), (password) => {
+          const problem = passwordProblem(form.password);
+          if (problem) { toast.error(problem); return; }
+          const password = form.password;
+          run(() => addStaff(form.email, form.name, form.role, password), (newLogin) => {
             if (form.groupId) void setStaffGroup(email, form.groupId);
-            setCreated({ email, password });
-            setForm({ email: "", name: "", role: "sales", groupId: "" });
+            setCreated({ email, password, newLogin: newLogin !== false });
+            setForm({ email: "", name: "", role: "sales", groupId: "", password: "" });
           }, "Added to the team");
         }}
       >
+        <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/45 md:col-span-2 xl:col-span-4">Add someone</h2>
         <label className="text-xs text-white/55">Email<input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={`${field} mt-1`} /></label>
         <label className="text-xs text-white/55">Name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className={`${field} mt-1`} /></label>
         <div className="text-xs text-white/55">Role<div className="mt-1"><Select value={form.role} onChange={(role) => setForm({ ...form, role: role as StaffRole })} options={roleOptions} label="Role" /></div></div>
         <div className="text-xs text-white/55">Group<div className="mt-1"><Select value={form.groupId} onChange={(groupId) => setForm({ ...form, groupId })} options={groupOptions} label="Group" /></div></div>
-        <button type="submit" disabled={busy} className="press inline-flex min-h-11 items-center justify-center gap-2 bg-[#2e7d6f] px-5 text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-60"><PiPlus size={14} aria-hidden="true" /> Add</button>
+        <div className="md:col-span-2 xl:col-span-3"><PasswordField value={form.password} onChange={(password) => setForm({ ...form, password })} /></div>
+        <button type="submit" disabled={busy} className="press inline-flex min-h-11 items-center justify-center gap-2 self-start bg-[#2e7d6f] px-5 text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-60 md:col-span-2 xl:col-span-1 xl:mt-[22px]"><PiPlus size={14} aria-hidden="true" /> Add to team</button>
       </form>
 
       <ul className="mt-6 divide-y divide-white/10 border border-white/10 bg-[#171232]">
@@ -106,6 +112,7 @@ export default function TeamApp({ members, me, pending = [], groups }: { members
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <div className="w-full sm:w-40"><Select value={member.role} disabled={busy} onChange={(role) => run(() => changeStaffRole(member.email, role as StaffRole), undefined, "Role changed")} options={roleOptions} label={`Role for ${member.email}`} /></div>
                   <div className="w-full sm:w-44"><Select value={member.groupId ?? ""} disabled={busy} onChange={(groupId) => run(() => setStaffGroup(member.email, groupId || null), undefined, groupId ? "Added to the group" : "Back on their role")} options={groupOptions} label={`Group for ${member.email}`} /></div>
+                  <button type="button" disabled={busy} onClick={() => setResetting({ email: member.email, name: member.name || member.email, password: "" })} className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 border border-white/20 px-3 text-xs disabled:opacity-60 sm:flex-none"><PiKey size={14} aria-hidden="true" /> Set password</button>
                   <button type="button" disabled={busy} onClick={() => run(() => setStaffActive(member.email, !member.active), undefined, member.active ? "Deactivated" : "Reactivated")} className="min-h-11 flex-1 border border-white/20 px-3 text-xs disabled:opacity-60 sm:flex-none">{member.active ? "Deactivate" : "Reactivate"}</button>
                   <button type="button" disabled={busy} aria-label={`Remove ${member.email}`} onClick={async () => { if (await confirmDialog({ title: "Remove from the team?", body: `${member.email} will lose access straight away.`, confirmLabel: "Remove", danger: true })) run(() => removeStaff(member.email), undefined, "Removed"); }} className="flex h-11 w-11 items-center justify-center text-[#f0a08a] disabled:opacity-60"><PiTrash size={16} /></button>
                 </div>
@@ -119,11 +126,12 @@ export default function TeamApp({ members, me, pending = [], groups }: { members
       {pending.length > 0 && (
         <section aria-label="Waiting for a login" className="mt-6 border border-[#d8c07a]/40 bg-[#171232] p-4">
           <h2 className="text-sm">Invited to shared items, waiting for a login</h2>
+          <p className="mt-1 text-xs text-white/50">Someone shared an item with these people. Add them as a Guest with a password and they can open only what was shared.</p>
           <ul className="mt-2 divide-y divide-white/10">
             {pending.map((email) => (
               <li key={email} className="flex items-center gap-3 py-2">
                 <span className="min-w-0 flex-1 truncate text-sm">{email}</span>
-                <button type="button" disabled={busy} onClick={() => run(() => addStaff(email, "", "guest"), (password) => setCreated({ email, password }))} className="min-h-11 shrink-0 border border-white/20 px-3 text-xs disabled:opacity-60">Create guest login</button>
+                <button type="button" disabled={busy} onClick={() => { setForm({ email, name: "", role: "guest", groupId: "", password: "" }); document.getElementById("add-staff")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} className="min-h-11 shrink-0 border border-white/20 px-3 text-xs disabled:opacity-60">Add as guest</button>
               </li>
             ))}
           </ul>
@@ -202,6 +210,18 @@ export default function TeamApp({ members, me, pending = [], groups }: { members
               </ul>
             </fieldset>
           </div>
+        </Sheet>
+      )}
+
+      {resetting && (
+        <Sheet
+          open
+          onOpenChange={(open) => { if (!open) setResetting(null); }}
+          title="Set a new password"
+          description={`For ${resetting.name}. They are signed out everywhere and use this password from now on.`}
+          footer={<button type="button" disabled={busy || Boolean(passwordProblem(resetting.password))} onClick={() => { const { email, password } = resetting; run(() => setStaffPassword(email, password), () => { setResetting(null); setCreated({ email, password, newLogin: false }); }, "Password changed"); }} className="press min-h-11 w-full border border-[#4f9d8f] bg-[#2e7d6f] text-[10px] font-bold uppercase tracking-[0.14em] text-[#f4faf8] disabled:opacity-40">{busy ? "Saving" : "Save password"}</button>}
+        >
+          <PasswordField value={resetting.password} onChange={(password) => setResetting({ ...resetting, password })} label="New password" autoFocus />
         </Sheet>
       )}
     </div>
