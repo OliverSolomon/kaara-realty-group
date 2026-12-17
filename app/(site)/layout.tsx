@@ -23,6 +23,7 @@ import { CurrencyProvider } from "@/context/CurrencyContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import WhatsAppButton from "@/components/site/WhatsAppButton";
 import AttributionCapture from "@/components/site/AttributionCapture";
+import ContentGuard from "@/components/site/ContentGuard";
 
 const playfair = Playfair_Display({
   variable: "--font-playfair",
@@ -107,6 +108,7 @@ export default async function RootLayout({
             realEstateAgentSchema(siteSettings)
           )}
         />
+        <ContentGuard />
         <StylesheetGuard />
         <ServiceWorkerRegistration />
         <LanguageProvider>
