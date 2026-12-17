@@ -59,7 +59,7 @@ interface HomeClientProps {
 }
 
 import { useLanguage } from "@/context/LanguageContext";
-import { useCurrency } from "@/context/CurrencyContext";
+import { Price, useCurrency } from "@/context/CurrencyContext";
 
 /* Chips are content now, so they need a stable identity that survives an
    editor renaming one in the Studio. */
@@ -98,7 +98,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
   const formatListingPrice = (property: FeaturedProperty) => {
     const amount = property.price?.amount;
     if (!amount) return t("price_on_request");
-    return formatPrice(amount, property.price?.currency || "KES");
+    return <Price>{formatPrice(amount, property.price?.currency || "KES")}</Price>;
   };
   const [isPlaying, setIsPlaying] = useState(true);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -243,7 +243,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         <div className="absolute inset-0 bg-[#100B28]/30 z-10" />
 
 
-        <div className="absolute top-28 lg:top-36 left-5 right-5 lg:right-auto lg:left-16 z-20 text-left max-w-xl">
+        <div className="absolute top-28 lg:top-36 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start max-w-xl">
           <h1 className="text-xl lg:text-[1.75rem] font-serif text-white tracking-[0.15em] uppercase leading-tight mb-2">
             {data?.heroVideo?.title || "WHERE DO YOU WANT TO GO?"}
           </h1>
@@ -287,7 +287,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         </video>
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
-        <div className="absolute top-24 left-5 right-5 lg:right-auto lg:left-16 z-20 text-left">
+        <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
            <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
              {data?.secondaryVideo?.title || "UNRIVALED EXCLUSIVITY"}
            </h2>
@@ -427,7 +427,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         </video>
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
-        <div className="absolute top-24 left-5 right-5 lg:right-auto lg:left-16 z-20 text-left">
+        <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
             <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
               {data?.experienceVideo?.title || "LIVE THE EXTRAORDINARY"}
             </h2>
@@ -450,7 +450,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         </video>
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
-        <div className="absolute top-24 left-5 right-5 lg:right-auto lg:left-16 z-20 text-left">
+        <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
            <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] mb-4 lg:mb-8 uppercase leading-tight">
              {data?.closingVideo?.title || "88 NAIROBI CONDOMINIUM"}
            </h2>

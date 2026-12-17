@@ -28,7 +28,7 @@ import PaymentPlanOffer from "@/components/site/PaymentPlanOffer";
 import ListingCard, { type Listing } from "@/components/site/ListingCard";
 import Reveal from "@/components/site/Reveal";
 import ViewTracker from "@/components/site/ViewTracker";
-import { useCurrency } from "@/context/CurrencyContext";
+import { Price, useCurrency } from "@/context/CurrencyContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   FACING_LABELS,
@@ -99,6 +99,14 @@ export default function PropertyDetailClient({ property }: { property: Property 
     : property?.price?.amount
       ? formatPrice(property.price.amount, property.price.currency || "KES")
       : t("price_on_request");
+  // The figure stays as it is when the page is translated; the words around it do not.
+  const priceShown = isStay
+    ? property?.dailyRate?.amount
+      ? <><Price>{formatPrice(property.dailyRate.amount, property.dailyRate.currency || "KES")}</Price> {t("per_night")}</>
+      : priceLabel
+    : property?.price?.amount
+      ? <Price>{priceLabel}</Price>
+      : priceLabel;
 
   const facts = [
     property?.bedrooms ? { label: "Bedrooms", value: String(property.bedrooms) } : null,
@@ -272,7 +280,7 @@ export default function PropertyDetailClient({ property }: { property: Property 
                   {isStay ? "Nightly rate" : "Asking price"}
                 </p>
                 <p className="mt-3 break-words font-serif text-3xl leading-tight tabular-nums sm:text-4xl">
-                  {priceLabel}
+                  {priceShown}
                 </p>
 
                 <ContactActions

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { PiEye, PiSealCheck, PiArrowUpRight } from "react-icons/pi";
-import { useCurrency } from "@/context/CurrencyContext";
+import { Price, useCurrency } from "@/context/CurrencyContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   FACING_LABELS,
@@ -62,10 +62,10 @@ export default function ListingCard({ listing, priority = false }: ListingCardPr
 
   const priceLabel = isStay
     ? listing.dailyRate?.amount
-      ? `${formatPrice(listing.dailyRate.amount, listing.dailyRate.currency || "KES")} ${t("per_night")}`
+      ? <><Price>{formatPrice(listing.dailyRate.amount, listing.dailyRate.currency || "KES")}</Price> {t("per_night")}</>
       : t("rate_on_request")
     : listing.price?.amount
-      ? formatPrice(listing.price.amount, listing.price.currency || "KES")
+      ? <Price>{formatPrice(listing.price.amount, listing.price.currency || "KES")}</Price>
       : t("price_on_request");
 
   const specs = isStay

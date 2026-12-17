@@ -137,7 +137,7 @@ export default async function MarketInsightsPage() {
                             </p>
                           )}
                         </div>
-                        <p className="text-xs uppercase tracking-[0.18em] text-white/35 sm:col-span-3 sm:text-right">
+                        <p className="text-xs uppercase tracking-[0.18em] text-white/35 sm:col-span-3 sm:text-end">
                           {formatDate(insight.publishedAt as string)}
                         </p>
                       </Link>

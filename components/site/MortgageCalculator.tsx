@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useCurrency } from "@/context/CurrencyContext";
+import { Price, useCurrency } from "@/context/CurrencyContext";
 
 interface MortgageCalculatorProps {
   /** The listing price, in the currency it is stored in. */
@@ -59,7 +59,7 @@ export default function MortgageCalculator({
     };
   }, [price, downPaymentPct, interestRate, termYears]);
 
-  const money = (value: number) => formatPrice(value, "KES");
+  const money = (value: number) => <Price>{formatPrice(value, "KES")}</Price>;
 
   const sliderClass =
     "h-1 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[#4f9d8f]";

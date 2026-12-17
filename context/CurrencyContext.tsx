@@ -104,8 +104,8 @@ function getServerSnapshot(): Currency {
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   const currency = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  // Grouping separators and digit shapes follow the language selection, so a
-  // price reads naturally in whichever language the visitor picked.
+  // Always the English locale: the page translator rewords the text around a
+  // price but never the figure itself, so digits keep one format.
   const { locale } = useLanguage();
   const [rates, setRates] = useState<Record<Currency, number>>(FALLBACK_RATES_PER_USD);
   const [ratesAreIndicative, setRatesAreIndicative] = useState(true);
@@ -204,4 +204,16 @@ export function useCurrency() {
     throw new Error("useCurrency must be used within a CurrencyProvider");
   }
   return context;
+}
+
+/**
+ * Wraps a figure so the page translator leaves it alone. Google would otherwise
+ * reword currency codes and regroup digits.
+ */
+export function Price({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <span className={className ? `notranslate ${className}` : "notranslate"} translate="no" dir="ltr">
+      {children}
+    </span>
+  );
 }

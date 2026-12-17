@@ -52,17 +52,17 @@ export default function CurrencyConverter({
               type="button"
               onClick={() => setCurrency(code as Currency)}
               aria-pressed={active}
-              className={`press flex w-full items-baseline justify-between gap-4 py-3 text-left transition-colors duration-200 ${
+              className={`press flex w-full items-baseline justify-between gap-4 py-3 text-start transition-colors duration-200 ${
                 active ? "text-[#efebe3]" : "text-white/55 hover:text-white/85"
               }`}
             >
               <span className="text-[10px] font-bold uppercase tracking-[0.25em]">
                 {code}
-                <span className="ml-3 font-normal normal-case tracking-normal text-white/35">
+                <span className="ms-3 font-normal normal-case tracking-normal text-white/35">
                   {label}
                 </span>
               </span>
-              <span className="font-serif text-lg tabular-nums">
+              <span className="notranslate font-serif text-lg tabular-nums" translate="no" dir="ltr">
                 {hasValue ? formatIn(convertTo(numeric, baseCurrency, code), code) : "-"}
               </span>
             </button>
