@@ -141,7 +141,7 @@ export default async function InsightPage({ params }: { params: Params }) {
             <div className="mx-auto max-w-[1080px] lg:grid lg:grid-cols-[minmax(0,68ch)_220px] lg:gap-14">
               <div>
                 {insight.excerpt && (
-                  <p className="mb-10 border-l-2 border-[#2e7d6f] pl-6 font-serif text-xl leading-relaxed text-[#efebe3]">
+                  <p className="mb-10 border-s-2 border-[#2e7d6f] ps-6 font-serif text-xl leading-relaxed text-[#efebe3]">
                     {insight.excerpt}
                   </p>
                 )}

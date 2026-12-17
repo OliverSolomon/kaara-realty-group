@@ -222,7 +222,7 @@ export default function EnquiryForm({ kind, listing, listingSlug, className = ""
                 className="text-[10px] font-bold uppercase tracking-[0.25em] text-white/55"
               >
                 {field.label}
-                {!field.required && <span className="ml-2 text-white/30">Optional</span>}
+                {!field.required && <span className="ms-2 text-white/30">Optional</span>}
               </label>
 
               {field.type === "select" ? (

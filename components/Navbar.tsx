@@ -11,7 +11,7 @@ import {
   PiCaretDown,
 } from "react-icons/pi";
 import { useCurrency, CURRENCIES, type Currency } from "@/context/CurrencyContext";
-import { useLanguage, LANGUAGES } from "@/context/LanguageContext";
+import { useLanguage, LANGUAGES, type Language } from "@/context/LanguageContext";
 import { PRIMARY_NAV, SECONDARY_NAV } from "@/lib/site";
 import SearchOverlay from "./SearchOverlay";
 
@@ -77,7 +77,7 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
             onClick={() => setIsMenuOpen(true)}
             aria-label={t("menu")}
             aria-expanded={isMenuOpen}
-            className="press -ml-2.5 flex h-11 w-11 items-center justify-center text-[#efebe3] lg:hidden"
+            className="press -ms-2.5 flex h-11 w-11 items-center justify-center text-[#efebe3] lg:hidden"
           >
             <PiList size={22} />
           </button>
@@ -95,7 +95,7 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
               >
                 {t(item.label.toLowerCase().replace(/ /g, "_"))}
                 <span
-                  className={`absolute -bottom-0.5 left-0 h-px bg-[#4f9d8f] transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  className={`absolute -bottom-0.5 start-0 h-px bg-[#4f9d8f] transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                     isActive(item.href) ? "w-full" : "w-0"
                   }`}
                 />
@@ -109,7 +109,9 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
           href="/"
           onClick={closePanels}
           aria-label={siteName}
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-serif text-[12px] uppercase tracking-[0.2em] text-[#efebe3] sm:text-[13px] sm:tracking-[0.28em] lg:text-[15px]"
+          translate="no"
+          dir="ltr"
+          className="notranslate absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-serif text-[12px] uppercase tracking-[0.2em] text-[#efebe3] sm:text-[13px] sm:tracking-[0.28em] lg:text-[15px]"
         >
           Kaara <span className="text-white/50">&amp; Co</span>
         </Link>
@@ -148,7 +150,8 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
               type="button"
               onClick={() => setIsSettingsOpen((open) => !open)}
               aria-expanded={isSettingsOpen}
-              className="press flex h-11 items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#efebe3] sm:gap-1.5 sm:tracking-[0.2em] lg:h-auto"
+              translate="no"
+              className="notranslate press flex h-11 items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#efebe3] sm:gap-1.5 sm:tracking-[0.2em] lg:h-auto"
             >
               {currency}
               <PiCaretDown
@@ -158,7 +161,7 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
             </button>
 
             {isSettingsOpen && (
-              <div className="reveal absolute right-0 top-12 max-h-[calc(100svh-88px)] w-[min(18rem,calc(100vw-2rem))] origin-top-right overflow-y-auto border border-white/10 bg-[#171232] p-5 shadow-2xl sm:p-6" data-visible="true">
+              <div className="reveal absolute end-0 top-12 max-h-[calc(100svh-88px)] w-[min(18rem,calc(100vw-2rem))] origin-top-right rtl:origin-top-left overflow-y-auto border border-white/10 bg-[#171232] p-5 shadow-2xl sm:p-6" data-visible="true">
                 <div>
                   <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.25em] text-white/45">
                     {t("currency")}
@@ -169,14 +172,14 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
                         key={c.code}
                         type="button"
                         onClick={() => setCurrency(c.code as Currency)}
-                        className={`press flex items-center justify-between py-2.5 text-left text-xs transition-colors duration-200 ${
+                        className={`press flex items-center justify-between py-2.5 text-start text-xs transition-colors duration-200 ${
                           currency === c.code
                             ? "text-[#4f9d8f]"
                             : "text-white/60 hover:text-[#efebe3]"
                         }`}
                       >
                         <span>{c.label}</span>
-                        <span className="font-bold tracking-[0.15em]">{c.code}</span>
+                        <span className="notranslate font-bold tracking-[0.15em]" translate="no">{c.code}</span>
                       </button>
                     ))}
                   </div>
@@ -192,11 +195,12 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
                   <select
                     id="nav-language"
                     value={language}
-                    onChange={(e) => setLanguage(e.target.value as "en" | "ar" | "zh")}
-                    className="w-full border border-white/15 bg-transparent px-3 py-2.5 text-xs text-[#efebe3] outline-none focus:border-[#4f9d8f]"
+                    onChange={(e) => setLanguage(e.target.value as Language)}
+                    translate="no"
+                    className="notranslate w-full border border-white/15 bg-transparent px-3 py-2.5 text-xs text-[#efebe3] outline-none focus:border-[#4f9d8f]"
                   >
                     {LANGUAGES.map((option) => (
-                      <option key={option.code} value={option.code} className="bg-[#171232]">
+                      <option key={option.code} value={option.code} lang={option.google} className="bg-[#171232]">
                         {option.native}
                       </option>
                     ))}
@@ -217,7 +221,7 @@ export default function Navbar({ settings, transparent = false }: NavbarProps) {
       {isMenuOpen && (
         <div className="fixed inset-0 z-[2000] flex flex-col overflow-y-auto bg-[#100b28] p-6 lg:hidden">
           <div className="flex h-[60px] items-center justify-between">
-            <span className="font-serif text-[13px] uppercase tracking-[0.28em] text-[#efebe3]">
+            <span className="notranslate font-serif text-[13px] uppercase tracking-[0.28em] text-[#efebe3]" translate="no" dir="ltr">
               Kaara &amp; Co
             </span>
             <button

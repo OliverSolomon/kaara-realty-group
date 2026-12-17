@@ -83,7 +83,7 @@ export default function Footer({ settings }: FooterProps) {
         <div className="grid grid-cols-1 gap-14 border-b border-white/10 pb-16 lg:grid-cols-12 lg:gap-10">
           {/* Wordmark and address */}
           <div className="lg:col-span-4">
-            <p className="font-serif text-xl uppercase tracking-[0.24em]">
+            <p className="notranslate font-serif text-xl uppercase tracking-[0.24em] rtl:text-right" translate="no" dir="ltr">
               Kaara <span className="text-white/50">&amp; Co</span>
             </p>
             <p className="mt-5 max-w-[34ch] text-sm leading-relaxed text-white/50">

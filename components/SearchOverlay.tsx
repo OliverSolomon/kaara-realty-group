@@ -92,7 +92,7 @@ export default function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; on
 
         <div className="grid flex-1 grid-cols-1 content-start lg:min-h-[600px] lg:grid-cols-12 lg:content-stretch">
           {/* Districts: a swipeable row on phones, a column on desktop */}
-          <div className="min-w-0 border-white/5 px-5 pb-2 pt-6 lg:col-span-4 lg:space-y-8 lg:border-r lg:p-12">
+          <div className="min-w-0 border-white/5 px-5 pb-2 pt-6 lg:col-span-4 lg:space-y-8 lg:border-e lg:p-12">
             <div className="mb-4 space-y-2 lg:mb-0">
               <h3 className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50 lg:tracking-[0.4em]">
                 {t("discover")} DISTRICTS
@@ -109,7 +109,7 @@ export default function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; on
                   onMouseEnter={() => selectDistrict(idx)}
                   aria-pressed={activeDistrictIdx === idx}
                   className={cn(
-                    "group flex min-h-11 shrink-0 items-center justify-between border px-4 text-left transition-colors lg:min-h-0 lg:w-full lg:border-0 lg:px-0",
+                    "group flex min-h-11 shrink-0 items-center justify-between border px-4 text-start transition-colors lg:min-h-0 lg:w-full lg:border-0 lg:px-0",
                     activeDistrictIdx === idx
                       ? "border-[#4f9d8f] bg-[#2e7d6f]/15 text-white lg:bg-transparent"
                       : "border-white/15 text-white/60 hover:text-white/80"
@@ -143,7 +143,7 @@ export default function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; on
           </div>
 
           {/* Property names */}
-          <div className="min-w-0 border-white/5 px-5 py-6 lg:col-span-4 lg:space-y-8 lg:border-r lg:bg-black/20 lg:p-12">
+          <div className="min-w-0 border-white/5 px-5 py-6 lg:col-span-4 lg:space-y-8 lg:border-e lg:bg-black/20 lg:p-12">
             <div className="mb-3 space-y-2 lg:mb-0">
               <h3 className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50 lg:tracking-[0.4em]">
                 PREMIER ASSETS
@@ -161,7 +161,7 @@ export default function SearchOverlay({ isOpen, onClose }: { isOpen: boolean; on
                   onClick={onClose}
                   onMouseEnter={() => setActivePropertyIdx(idx)}
                   className={cn(
-                    "flex items-center gap-4 border-b border-white/10 py-3 text-left transition-colors lg:block lg:border-0 lg:py-0",
+                    "flex items-center gap-4 border-b border-white/10 py-3 text-start transition-colors lg:block lg:border-0 lg:py-0",
                     activePropertyIdx === idx
                       ? "lg:text-white"
                       : "lg:text-white/40 lg:hover:text-white/60"

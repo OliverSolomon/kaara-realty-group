@@ -5,7 +5,7 @@ import { PiCaretDown, PiMagnifyingGlass, PiSlidersHorizontal, PiX } from "react-
 import ListingGrid from "@/components/site/ListingGrid";
 import type { Listing } from "@/components/site/ListingCard";
 import { PROPERTY_TYPE_LABELS, type ListingType } from "@/lib/site";
-import { useCurrency, normaliseCurrency } from "@/context/CurrencyContext";
+import { Price, useCurrency, normaliseCurrency } from "@/context/CurrencyContext";
 import { useLanguage } from "@/context/LanguageContext";
 
 type Section = "all" | ListingType;
@@ -174,7 +174,7 @@ export default function PropertiesClient({ listings }: { listings: Listing[] }) 
             }`}
           >
             {t(item.key)}
-            <span className="ml-2 tabular-nums text-white/35">{counts[item.value]}</span>
+            <span className="ms-2 tabular-nums text-white/35">{counts[item.value]}</span>
           </button>
         ))}
       </div>
@@ -317,7 +317,7 @@ export default function PropertiesClient({ listings }: { listings: Listing[] }) 
                 {t("maximum_price")}
               </label>
               <span className="text-sm text-white/70 tabular-nums">
-                {maxPrice ? formatPrice(maxPrice, "KES") : t("no_limit")}
+                {maxPrice ? <Price>{formatPrice(maxPrice, "KES")}</Price> : t("no_limit")}
               </span>
             </div>
             <input
