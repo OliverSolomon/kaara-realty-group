@@ -33,7 +33,7 @@ function nodeByIds(ids: string[]) {
   return nodes;
 }
 
-function Pane({ title, entries, activeIds, counts, onOpen, onBack, visibleOnPhone }: {
+function Pane({ title, entries, activeIds, counts, onOpen, onBack, visibleOnPhone, deskCollapsed = false, deskBack = false }: {
   title: string;
   entries: Entry[];
   activeIds: Set<string>;
@@ -41,11 +41,15 @@ function Pane({ title, entries, activeIds, counts, onOpen, onBack, visibleOnPhon
   onOpen: (node: CmsNode) => void;
   onBack?: () => void;
   visibleOnPhone: boolean;
+  /** Hidden on laptop widths while a document is open, so the editor gets the room. */
+  deskCollapsed?: boolean;
+  /** Show the back arrow on laptop widths too, because the parent pane is collapsed. */
+  deskBack?: boolean;
 }) {
   return (
-    <nav aria-label={title} className={`${visibleOnPhone ? "flex" : "hidden"} w-full shrink-0 flex-col border-white/10 lg:flex lg:h-dvh lg:w-60 lg:border-r`}>
+    <nav aria-label={title} className={`${visibleOnPhone ? "flex" : "hidden"} w-full shrink-0 flex-col border-white/10 ${deskCollapsed ? "lg:hidden 2xl:flex" : "lg:flex"} lg:h-dvh lg:w-60 lg:border-r`}>
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 px-2">
-        {onBack && <button type="button" aria-label="Back" onClick={onBack} className="flex h-10 w-10 items-center justify-center text-white/65 lg:hidden"><PiCaretLeft size={16} /></button>}
+        {onBack && <button type="button" aria-label="Back" onClick={onBack} className={`flex h-10 w-10 items-center justify-center text-white/65 ${deskBack ? "2xl:hidden" : "lg:hidden"}`}><PiCaretLeft size={16} /></button>}
         <h2 className="truncate px-2 text-sm font-semibold">{title}</h2>
       </div>
       <ul className="flex-1 overflow-y-auto p-1.5">
@@ -112,6 +116,8 @@ export default function ContentShell({ counts, children }: { counts: Record<stri
             activeIds={highlighted}
             counts={counts}
             visibleOnPhone={index === panes.length - 1}
+            deskCollapsed={Boolean(idSegment) && manual?.at !== location && index < panes.length - 1}
+            deskBack={Boolean(idSegment) && manual?.at !== location && index === panes.length - 1 && index > 0}
             onBack={index > 0 ? () => setManual({ at: location, ids: pane.ids.slice(0, -1) }) : undefined}
             onOpen={(node) => {
               if (!node.href) setManual({ at: location, ids: [...pane.ids, node.id] });

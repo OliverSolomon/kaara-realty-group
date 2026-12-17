@@ -8,6 +8,7 @@ import { KIND_LABELS, LEAD_STATUSES, SOCIAL_NETWORKS, STATUS_LABELS, replyTempla
 import { telLink, whatsappLink } from "@/lib/site";
 import { whatsappConfigured } from "@/lib/whatsapp";
 import { formatDate, sourceLabel } from "../../format";
+import FormSelect from "@/components/admin/FormSelect";
 
 const LABEL = "text-[10px] font-bold uppercase tracking-[0.2em] text-white/45";
 const PANEL = "border border-white/10 bg-[#171232] p-4 sm:p-6";
@@ -67,11 +68,7 @@ export default async function LeadPage({
         <form key={lead.status} action={updateLeadStatus} className="flex w-full gap-2 sm:w-auto">
           <input type="hidden" name="leadId" value={lead.id} />
           <label htmlFor="lead-status" className="sr-only">Status</label>
-          <select id="lead-status" name="status" defaultValue={lead.status} className="min-h-11 min-w-0 flex-1 border border-white/15 px-3 text-sm sm:w-44">
-            {LEAD_STATUSES.map((status) => (
-              <option key={status} value={status}>{STATUS_LABELS[status]}</option>
-            ))}
-          </select>
+          <FormSelect name="status" defaultValue={lead.status} label="Status" className="min-w-0 flex-1 sm:w-44" options={LEAD_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))} />
           <button type="submit" className="press min-h-11 border border-[#4f9d8f] px-4 text-[10px] font-bold uppercase tracking-[0.16em]">
             Update
           </button>

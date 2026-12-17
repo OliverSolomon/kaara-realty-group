@@ -3,12 +3,21 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getPool } from "@/lib/db";
 import { getAuth } from "@/lib/auth/server";
-import { can, homeFor, isStaffRole, type Permission, type StaffRole } from "@/lib/auth/roles";
+import { can, homeFor, isPermission, isStaffRole, type Permission, type StaffRole } from "@/lib/auth/roles";
 
 export interface StaffMember {
   email: string;
   name: string;
   role: StaffRole;
+  /** Set when the person is in a custom group: these replace the role's permissions. */
+  permissions: Permission[] | null;
+  groupName: string | null;
+}
+
+interface Access {
+  role: StaffRole;
+  permissions: Permission[] | null;
+  groupName: string | null;
 }
 
 /** Owners listed in ADMIN_EMAILS. They are always super admins and cannot be changed in the app. */
@@ -21,16 +30,31 @@ export function ownerEmails() {
 
 export const isOwnerEmail = (email: string) => ownerEmails().includes(email.toLowerCase());
 
-async function roleFor(email: string): Promise<StaffRole | null> {
-  if (isOwnerEmail(email)) return "super_admin";
+async function accessFor(email: string): Promise<Access | null> {
+  if (isOwnerEmail(email)) return { role: "super_admin", permissions: null, groupName: null };
   try {
-    const result = await getPool()?.query<{ role: string }>("SELECT role FROM staff_users WHERE email = $1 AND active", [email]);
-    const role = result?.rows[0]?.role;
-    return isStaffRole(role) ? role : null;
+    const result = await getPool()?.query<{ role: string; permissions: string[] | null; group_name: string | null }>(
+      `SELECT s.role, g.permissions, g.name AS group_name
+         FROM staff_users s LEFT JOIN staff_groups g ON g.id = s.group_id
+        WHERE s.email = $1 AND s.active`,
+      [email]
+    );
+    const row = result?.rows[0];
+    if (!row || !isStaffRole(row.role)) return null;
+    return { role: row.role, permissions: row.permissions ? row.permissions.filter(isPermission) : null, groupName: row.group_name };
   } catch (error) {
-    // Access fails closed: if the role cannot be read, only owners get in.
+    // Access fails closed: if the role cannot be read, only owners get in. It is reported as
+    // unavailable rather than "no access", so a database hiccup never signs a member of staff out.
     console.error("Staff role lookup failed:", error);
-    return null;
+    throw new AccessUnavailableError();
+  }
+}
+
+/** The role could not be read (usually the database waking up). Pages show "Try again"; nothing is granted. */
+export class AccessUnavailableError extends Error {
+  constructor() {
+    super("Your access could not be checked just now. Please try again.");
+    this.name = "AccessUnavailableError";
   }
 }
 
@@ -41,8 +65,8 @@ export const currentStaff = cache(async (): Promise<StaffMember | null> => {
   const { data: session } = await auth.getSession();
   const email = session?.user?.email?.toLowerCase();
   if (!email) return null;
-  const role = await roleFor(email);
-  return role ? { email, name: session?.user?.name || email, role } : null;
+  const access = await accessFor(email);
+  return access ? { email, name: session?.user?.name || email, ...access } : null;
 });
 
 /** Every admin page and action calls this. Being signed in alone is not enough. */
@@ -53,7 +77,7 @@ export async function requireAdmin(permission?: Permission | Permission[]) {
   if (!session?.user?.email) redirect("/admin/login");
   const staff = await currentStaff();
   if (!staff) redirect("/admin/login?denied=1");
-  if (permission && !can(staff.role, permission)) redirect(homeFor(staff.role));
+  if (permission && !can(staff, permission)) redirect(homeFor(staff));
   return staff;
 }
 
@@ -64,8 +88,11 @@ export async function adminFromRequest(request: Request, permission?: Permission
     const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
     if (!origin || !host || new URL(origin).host !== host) return null;
   }
-  const staff = await currentStaff();
-  if (!staff || (permission && !can(staff.role, permission))) return null;
+  const staff = await currentStaff().catch((error) => {
+    if (error instanceof AccessUnavailableError) return null;
+    throw error;
+  });
+  if (!staff || (permission && !can(staff, permission))) return null;
   return staff;
 }
 

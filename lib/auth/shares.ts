@@ -29,16 +29,16 @@ export async function hasAnyShare(email: string, kind?: ShareKind) {
 /** For a page holding one item: the role grants it, or it was shared with this person. */
 export async function requireItem(permission: Permission, kind: ShareKind, itemId: string) {
   const staff = await requireAdmin();
-  if (can(staff.role, permission)) return { staff, shared: false };
+  if (can(staff, permission)) return { staff, shared: false };
   if (await isSharedWith(kind, itemId, staff.email)) return { staff, shared: true };
-  redirect(homeFor(staff.role));
+  redirect(homeFor(staff));
 }
 
 /** Uploads are open to the modules that use them and to anyone co-editing a shared item. */
 export async function uploaderFromRequest(request: Request) {
   const staff = await adminFromRequest(request);
   if (!staff) return null;
-  if (can(staff.role, ["content", "library", "posts", "design"]) || (await hasAnyShare(staff.email))) return staff;
+  if (can(staff, ["content", "library", "posts", "design"]) || (await hasAnyShare(staff.email))) return staff;
   return null;
 }
 

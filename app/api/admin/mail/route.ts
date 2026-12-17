@@ -7,6 +7,7 @@ import { connectDetected, describeMail } from "@/lib/mail/detect";
 import { oauthConfigured } from "@/lib/mail/oauth";
 import {
   assertPublicHost,
+  cachedFolders,
   classify,
   cleanOutgoing,
   credentialFor,
@@ -113,7 +114,7 @@ async function listMessages(account: MailAccount, mailbox: string, query: string
 
 async function readThread(account: MailAccount, mailbox: string, uid: number) {
   return withImap(account, async (client) => {
-    const boxes = classify(await client.list());
+    const boxes = await cachedFolders(account, client);
     const sources: { uid: number; mailbox: string; source: Buffer; seen: boolean; flagged: boolean }[] = [];
     let subject = "";
     let lock = await client.getMailboxLock(mailbox);
@@ -160,7 +161,7 @@ async function readThread(account: MailAccount, mailbox: string, uid: number) {
 async function actOn(account: MailAccount, mailbox: string, uids: number[], action: string) {
   const set = uids.join(",");
   await withImap(account, async (client) => {
-    const boxes = classify(await client.list());
+    const boxes = await cachedFolders(account, client);
     const lock = await client.getMailboxLock(mailbox);
     try {
       switch (action) {
@@ -176,7 +177,7 @@ async function actOn(account: MailAccount, mailbox: string, uids: number[], acti
           if (target !== mailbox) await client.messageMove(set, target, { uid: true });
           break;
         }
-        case "inbox": await client.messageMove(set, "INBOX", { uid: true }); break;
+        case "inbox": if (mailbox.toUpperCase() !== "INBOX") await client.messageMove(set, "INBOX", { uid: true }); break;
         default: throw new Error("Unknown action.");
       }
     } finally {
@@ -206,7 +207,7 @@ async function send(account: MailAccount, body: Body, actor: string) {
     content: Buffer.from(text(item.contentBase64, 6_000_000), "base64"),
     contentType: text(item.contentType, 120) || "application/octet-stream",
   }));
-  if (attachments.reduce((total, item) => total + item.content.length, 0) > 3 * 1024 * 1024) throw new Error("Attachments must total under 3 MB.");
+  if (attachments.reduce((total, item) => total + item.content.length, 0) > 2.5 * 1024 * 1024) throw new Error("Attachments must total under 2.5 MB.");
   const html = cleanOutgoing(text(body.html, 500_000));
   const subject = text(body.subject, 300).replace(/[\r\n]+/g, " ").trim() || "(no subject)";
   const plain = html.replace(/<(br|\/p|\/div|\/h[1-6]|\/li)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
@@ -238,7 +239,7 @@ async function send(account: MailAccount, body: Body, actor: string) {
     }
     if (!/gmail|googlemail|office365|outlook/i.test(account.smtp_host)) {
       await withImap(account, async (client) => {
-        const sent = pathOf(classify(await client.list()), "sent");
+        const sent = pathOf(await cachedFolders(account, client), "sent");
         if (sent) await client.append(sent, raw, ["\\Seen"]);
       }).catch((error) => console.error("Could not file sent mail:", error));
     }

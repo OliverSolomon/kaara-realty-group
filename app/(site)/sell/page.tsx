@@ -18,6 +18,7 @@ import Reveal from "@/components/site/Reveal";
 import { placeholderImage } from "@/lib/site";
 import type { Listing } from "@/components/site/ListingCard";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { SHARE_ORIGIN } from "@/lib/seo";
 
 export const metadata: Metadata = resolveMeta({
   title: "Sell | Kaara & Co Realty Group",
@@ -163,6 +164,7 @@ export default async function SellPage() {
               </p>
               <ContactActions
                 contact={settings?.contact}
+                link={`${SHARE_ORIGIN}/sell`}
                 subject="listing a resale unit"
                 variant="quiet"
                 className="mt-8"

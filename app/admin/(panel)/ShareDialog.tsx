@@ -9,7 +9,7 @@ async function share(body: object) {
   const response = await fetch("/api/admin/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "That could not be shared.");
-  return data as { people: Person[]; tempPassword?: string; needsLogin?: boolean };
+  return data as { people: Person[]; needsLogin?: boolean };
 }
 
 export default function ShareDialog({ kind, itemId, title, link, onClose }: { kind: "content" | "design"; itemId: string; title: string; link: string; onClose: () => void }) {
@@ -17,7 +17,7 @@ export default function ShareDialog({ kind, itemId, title, link, onClose }: { ki
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState<{ text: string; password?: string } | null>(null);
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -43,11 +43,9 @@ export default function ShareDialog({ kind, itemId, title, link, onClose }: { ki
       const data = await share({ op: "add", kind, itemId, email: invited });
       setPeople(data.people);
       setEmail("");
-      setNotice(data.tempPassword
-        ? { text: `${invited} can now sign in. Send them the link and this temporary password privately. It is shown only once.`, password: data.tempPassword }
-        : data.needsLogin
-          ? { text: `Shared. A super admin must create a login for ${invited} in Team before they can open it.` }
-          : { text: `Shared with ${invited}. Send them the link.` });
+      setNotice(data.needsLogin
+        ? { text: `Shared. ${invited} has no login yet: add them as a Guest on the Team page, with a password you choose, before they can open it.` }
+        : { text: `Shared with ${invited}. Send them the link.` });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "That could not be shared.");
     } finally {
@@ -84,12 +82,6 @@ export default function ShareDialog({ kind, itemId, title, link, onClose }: { ki
         {notice && (
           <div role="status" className="mt-3 border border-[#4f9d8f]/40 bg-[#2e7d6f]/15 p-3 text-sm">
             <p>{notice.text}</p>
-            {notice.password && (
-              <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 break-all bg-[#100b28] px-2 py-1.5 text-xs">{notice.password}</code>
-                <button type="button" aria-label="Copy temporary password" onClick={() => void navigator.clipboard.writeText(notice.password!)} className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"><PiCopy size={16} /></button>
-              </div>
-            )}
           </div>
         )}
         <button type="button" onClick={() => { void navigator.clipboard.writeText(link); setNotice({ text: "Link copied." }); }} className="mt-3 inline-flex min-h-11 items-center gap-2 border border-white/20 px-3 text-sm">

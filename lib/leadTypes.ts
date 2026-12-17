@@ -18,6 +18,7 @@ export const KIND_LABELS: Record<string, string> = {
   payment_plan: "Payment plan",
   newsletter: "Market notes signup",
   whatsapp: "WhatsApp chat",
+  form: "Form response",
 };
 
 export const SOCIAL_NETWORKS = [

@@ -19,6 +19,7 @@ import Reveal from "@/components/site/Reveal";
 import { placeholderImage } from "@/lib/site";
 import type { Listing } from "@/components/site/ListingCard";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { SHARE_ORIGIN } from "@/lib/seo";
 
 export const metadata: Metadata = resolveMeta({
   title: "Stay | Kaara & Co Realty Group",
@@ -79,6 +80,7 @@ export default async function StayPage() {
             <ContactActions
               contact={settings?.contact}
               subject="a short stay booking"
+              link={`${SHARE_ORIGIN}/stay`}
               className="mt-9"
             />
           </div>

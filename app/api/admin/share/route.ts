@@ -1,5 +1,4 @@
 import { adminFromRequest, audit, isOwnerEmail } from "@/lib/auth/admin";
-import { ensureLogin, syncLogin } from "@/lib/auth/logins";
 import { can } from "@/lib/auth/roles";
 import type { ShareKind } from "@/lib/auth/shares";
 import { getDocument } from "@/lib/cms/server";
@@ -53,7 +52,7 @@ export async function POST(request: Request) {
     const itemId = text(body.itemId, 200);
     if (!kind || !itemId) return bad("Invalid item.");
     // Only people whose role covers the module can invite others. Co-editors cannot re-share.
-    if (!can(admin.role, kind)) return bad("Unauthorized", 401);
+    if (!can(admin, kind)) return bad("Unauthorized", 401);
     const title = await itemTitle(kind, itemId);
     if (!title) return bad("Save this item before sharing it.", 404);
 
@@ -69,23 +68,10 @@ export async function POST(request: Request) {
          ON CONFLICT (kind, item_id, email) DO UPDATE SET title = EXCLUDED.title`,
         [kind, itemId, email, title, admin.email]
       );
-      let tempPassword: string | undefined;
-      let needsLogin = false;
-      if (!isOwnerEmail(email)) {
-        const known = await db().query("SELECT 1 FROM staff_users WHERE email = $1", [email]);
-        if (!known.rowCount) {
-          if (can(admin.role, "users")) {
-            tempPassword = await ensureLogin(email, "");
-            await syncLogin(email, "guest", false);
-            await db().query("INSERT INTO staff_users (email, role, created_by) VALUES ($1, 'guest', $2)", [email, admin.email]);
-            await audit(admin.email, "staff.added", email, { role: "guest" });
-          } else {
-            needsLogin = true;
-          }
-        }
-      }
+      // No login is created here: an admin adds the person on the Team page with a password they set.
+      const needsLogin = !isOwnerEmail(email) && !(await db().query("SELECT 1 FROM staff_users WHERE email = $1", [email])).rowCount;
       await audit(admin.email, "item.shared", `${kind}:${itemId}`, { with: email });
-      return Response.json({ people: await people(kind, itemId), tempPassword, needsLogin });
+      return Response.json({ people: await people(kind, itemId), needsLogin });
     }
 
     if (op === "remove") {

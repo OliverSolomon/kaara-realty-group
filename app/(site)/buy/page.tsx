@@ -21,6 +21,7 @@ import Reveal from "@/components/site/Reveal";
 import { placeholderImage } from "@/lib/site";
 import type { Listing } from "@/components/site/ListingCard";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { SHARE_ORIGIN } from "@/lib/seo";
 
 export const metadata: Metadata = resolveMeta({
   title: "Buy | Kaara & Co Realty Group",
@@ -74,6 +75,7 @@ export default async function BuyPage() {
             </p>
             <ContactActions
               contact={settings?.contact}
+              link={`${SHARE_ORIGIN}/buy`}
               subject="a listing in your Buy collection"
               className="mt-9"
             />
@@ -177,6 +179,7 @@ export default async function BuyPage() {
               </p>
               <ContactActions
                 contact={settings?.contact}
+                link={`${SHARE_ORIGIN}/buy`}
                 subject="a purchase in Nairobi"
                 variant="quiet"
                 className="mt-8"

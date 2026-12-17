@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const rev = typeof body.rev === "string" ? body.rev : null;
     const value = (body.value && typeof body.value === "object" ? body.value : {}) as Record<string, unknown>;
 
-    if (!can(admin.role, "content")) {
+    if (!can(admin, "content")) {
       // A co-editor may save a draft of the shared item and read what its editor needs. Never publish or delete.
       const allowed = op === "save"
         ? await isSharedWith("content", `${type}:${id}`, admin.email)

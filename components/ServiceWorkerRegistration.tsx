@@ -16,13 +16,16 @@ export default function ServiceWorkerRegistration() {
 
     navigator.serviceWorker
       .getRegistrations()
-      .then((registrations) => Promise.all(registrations.map((r) => r.unregister())))
+      .then((registrations) =>
+        // The installable admin app registers its own worker under /admin/. Keep it.
+        Promise.all(registrations.filter((r) => !new URL(r.scope).pathname.startsWith("/admin")).map((r) => r.unregister()))
+      )
       .catch(() => {});
 
     if ("caches" in window) {
       caches
         .keys()
-        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .then((keys) => Promise.all(keys.filter((key) => !key.startsWith("kaara-admin")).map((key) => caches.delete(key))))
         .catch(() => {});
     }
   }, []);

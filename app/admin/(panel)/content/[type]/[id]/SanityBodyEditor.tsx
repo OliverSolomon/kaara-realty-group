@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { PiImage, PiLink, PiListBullets, PiListNumbers, PiTextB, PiTextItalic, PiTextStrikethrough, PiTextUnderline } from "react-icons/pi";
 import { linkProblem, promptDialog } from "@/components/admin/Dialogs";
 import { uploadAsset } from "@/lib/cms/upload";
+import Select from "@/components/admin/Select";
 
 const STYLES = [
   { value: "normal", title: "Body text" },
@@ -155,9 +156,7 @@ function Toolbar({ touch }: { touch: () => void }) {
     <div className="sticky top-0 z-10 border-b border-white/15 bg-[#171232] p-1.5">
       <div className="flex flex-wrap items-center gap-1">
         <label className="sr-only" htmlFor="body-style">Text style</label>
-        <select id="body-style" value={style} onChange={(event) => { touch(); editor.send({ type: "style.toggle", style: event.target.value }); editor.send({ type: "focus" }); }} className="min-h-11 max-w-44 border border-white/15 px-2 text-xs">
-          {STYLES.map((item) => <option key={item.value} value={item.value}>{item.title}</option>)}
-        </select>
+        <div className="w-40"><Select id="body-style" size="sm" value={style} label="Text style" onChange={(next) => { touch(); editor.send({ type: "style.toggle", style: next }); editor.send({ type: "focus" }); }} options={STYLES.map((item) => ({ value: item.value, label: item.title }))} /></div>
         {DECORATORS.map(({ value, title, Icon }) => (
           <button key={value} type="button" aria-label={title} title={title} aria-pressed={active[value]} onMouseDown={(event) => event.preventDefault()} onClick={() => { touch(); editor.send({ type: "decorator.toggle", decorator: value }); editor.send({ type: "focus" }); }} className={toolButton(active[value])}><Icon size={16} /></button>
         ))}

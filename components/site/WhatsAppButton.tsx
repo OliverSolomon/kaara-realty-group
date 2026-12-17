@@ -15,6 +15,10 @@ function messageFor(pathname: string, siteUrl: string) {
   if (pathname.startsWith("/properties/")) {
     return `Hello Kaara, I would like to talk about this property: ${siteUrl}${pathname}`;
   }
+  // Section pages and articles send their link so the chat shows a preview card.
+  if (["/stay", "/buy", "/sell", "/world-of-kaara"].includes(pathname) || pathname.startsWith("/market-insights/")) {
+    return `Hello Kaara, I would like to speak to an advisor about this: ${siteUrl}${pathname}`;
+  }
   return "Hello Kaara, I would like to speak to an advisor.";
 }
 

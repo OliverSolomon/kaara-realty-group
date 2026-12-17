@@ -12,7 +12,8 @@ export function getPool(): Pool | null {
     pool = new Pool({
       connectionString,
       max: 5,
-      idleTimeoutMillis: 5_000,
+      // Short on Vercel, where the database is next door; a longer local value avoids reconnecting from far away.
+      idleTimeoutMillis: Number(process.env.DB_IDLE_TIMEOUT_MS) || 5_000,
       // Long enough for a sleeping Neon database to wake up.
       connectionTimeoutMillis: 12_000,
     });

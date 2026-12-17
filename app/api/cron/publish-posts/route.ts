@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { publishDue } from "@/lib/social/publish";
+import { sendDueReminders } from "@/lib/todos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -38,7 +39,9 @@ async function authorised(request: Request) {
 async function run(request: Request) {
   if (!(await authorised(request))) return Response.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    return Response.json({ ok: true, ...(await publishDue()) });
+    // The same half-hourly run also sends to-do reminders, so no extra schedule keeps the database awake.
+    const [posts, todos] = await Promise.all([publishDue(), sendDueReminders().catch((error) => { console.error("To-do reminders failed:", error); return { reminders: 0 }; })]);
+    return Response.json({ ok: true, ...posts, ...todos });
   } catch (error) {
     console.error("Scheduled publishing failed:", error);
     return Response.json({ ok: false }, { status: 500 });

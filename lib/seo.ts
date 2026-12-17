@@ -495,7 +495,8 @@ export function resolveMeta(opts: {
     openGraph: {
       title,
       description,
-      url,
+      // The bare domain answers with a temporary redirect, which some link previews do not follow.
+      url: url.replace(SITE_URL, SHARE_ORIGIN),
       siteName: SITE_NAME,
       locale: 'en_KE',
       type: opts.type || 'website',
