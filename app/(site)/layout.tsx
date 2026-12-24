@@ -100,6 +100,16 @@ export default async function RootLayout({
 
   return (
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
+      <head>
+        {/* Google Tag Manager: one tag, first thing in <head>, public site only. */}
+        <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-NVGPNHK6"></script>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag('js', new Date());",
+          }}
+        />
+      </head>
       <body className={`${playfair.variable} ${montserrat.variable} font-sans bg-[#000B1D] text-white antialiased`} suppressHydrationWarning>
         <JsonLd
           data={graph(
