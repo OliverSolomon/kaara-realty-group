@@ -1,0 +1,63 @@
+import { SITE_URL } from "@/lib/seo";
+
+/**
+ * IndexNow tells Bing (and through it Copilot and ChatGPT search), Yandex, Seznam and Naver that a URL changed, so a new
+ * listing is fetched within minutes instead of whenever the crawler next reads the sitemap.
+ *
+ * The key is INDEXNOW_KEY (8 to 128 letters, digits or dashes) and is served at /indexnow-key.txt, which proves we own
+ * the host. Without the key nothing is sent.
+ */
+const ENDPOINT = "https://api.indexnow.org/indexnow";
+const MAX_URLS = 10_000;
+
+export const KEY_PATH = "/indexnow-key.txt";
+
+export function indexNowKey() {
+  const key = process.env.INDEXNOW_KEY?.trim();
+  return key && /^[A-Za-z0-9-]{8,128}$/.test(key) ? key : null;
+}
+
+export interface IndexNowResult {
+  ok: boolean;
+  status: number | null;
+  submitted: number;
+  skipped?: string;
+}
+
+/** Submit changed URLs. Only URLs on SITE_URL's host are sent, at most 10,000. Never throws. */
+export async function submitToIndexNow(urls: string[]): Promise<IndexNowResult> {
+  const key = indexNowKey();
+  if (!key) return { ok: false, status: null, submitted: 0, skipped: "INDEXNOW_KEY is not set" };
+
+  try {
+    const host = new URL(SITE_URL).host;
+    const urlList = [
+      ...new Set(
+        urls.flatMap((url) => {
+          try {
+            const parsed = new URL(url);
+            return parsed.host === host && /^https?:$/.test(parsed.protocol) ? [parsed.href] : [];
+          } catch {
+            return [];
+          }
+        })
+      ),
+    ].slice(0, MAX_URLS);
+    if (!urlList.length) return { ok: true, status: null, submitted: 0, skipped: "no URLs on this host" };
+
+    const response = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ host, key, keyLocation: `${SITE_URL}${KEY_PATH}`, urlList }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    // 200 and 202 both mean accepted; 202 means the key is still being checked.
+    const ok = response.status === 200 || response.status === 202;
+    if (ok) console.log(`[indexnow] submitted ${urlList.length} URL(s), status ${response.status}`);
+    else console.error(`[indexnow] rejected ${urlList.length} URL(s), status ${response.status}: ${(await response.text()).slice(0, 200)}`);
+    return { ok, status: response.status, submitted: ok ? urlList.length : 0 };
+  } catch (error) {
+    console.error("[indexnow] submission failed:", error);
+    return { ok: false, status: null, submitted: 0 };
+  }
+}

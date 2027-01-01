@@ -1,7 +1,25 @@
 import { revalidatePath } from 'next/cache'
 import { after, type NextRequest, NextResponse } from 'next/server'
-import { SHARE_ORIGIN } from '@/lib/seo'
+import { SHARE_ORIGIN, SITE_URL, publicUrl } from '@/lib/seo'
+import { submitToIndexNow } from '@/lib/indexnow'
 import { parseBody } from 'next-sanity/webhook'
+
+type WebhookBody = { _type?: string; _id?: string; slug?: { current?: string }; listingType?: string }
+
+const LISTING_PAGES: Record<string, string> = { buy: '/buy', sell: '/sell', stay: '/stay' }
+
+/** The public pages a published document appears on, spelled the same way as the sitemap. */
+function changedUrls(body?: WebhookBody | null): string[] {
+  const slug = body?.slug?.current
+  // Drafts are not public, so there is nothing for a search engine to fetch yet.
+  if (!slug || body?._id?.startsWith('drafts.')) return []
+  if (body?._type === 'property') {
+    const index = body.listingType ? LISTING_PAGES[body.listingType] : undefined
+    return [publicUrl(`/properties/${slug}`), SITE_URL, `${SITE_URL}/properties`, ...(index ? [`${SITE_URL}${index}`] : [])]
+  }
+  if (body?._type === 'post') return [publicUrl(`/market-insights/${slug}`), `${SITE_URL}/market-insights`]
+  return []
+}
 
 /**
  * Instant cache refresh for Studio edits.
@@ -20,7 +38,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { isValidSignature, body } = await parseBody<{ _type?: string; _id?: string }>(
+    const { isValidSignature, body } = await parseBody<WebhookBody>(
       req,
       secret,
       true // wait for the Content Lake to settle so the refetch sees the edit
@@ -38,12 +56,17 @@ export async function POST(req: NextRequest) {
     revalidatePath('/', 'layout')
 
     // Build the share card now, so the first WhatsApp preview of a new or edited listing is instant.
-    const slug = (body as { slug?: { current?: string } } | undefined)?.slug?.current
+    const slug = body?.slug?.current
     const kind = body?._type === 'property' ? 'property' : body?._type === 'post' ? 'insight' : null
     if (kind && slug) {
       const origin = SHARE_ORIGIN
       after(() => fetch(`${origin}/og/${kind}/${encodeURIComponent(slug)}`).catch(() => undefined))
     }
+
+    // Tell Bing and the other IndexNow engines straight away, so a new listing is crawled in minutes. A deleted page is
+    // submitted too: the engine then sees its 404 and drops it.
+    const changed = changedUrls(body)
+    if (changed.length) after(() => submitToIndexNow(changed))
 
     return NextResponse.json({
       revalidated: true,
