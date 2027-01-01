@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { SUGGESTED_CATEGORIES } from "@/lib/todos";
 import TasksApp from "./TasksApp";
 
-export const metadata = { title: "To-dos · Kaara" };
+export const metadata = { title: "To-dos" };
 
 export default async function TasksPage() {
   await requireAdmin();
