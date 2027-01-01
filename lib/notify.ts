@@ -110,7 +110,7 @@ async function push(emails: string[], input: NotifyInput, ids: Map<string, strin
 }
 
 let mailer: MailtrapClient | null = null;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://www.kaararealtygroup.com";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://kaararealtygroup.com";
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
 /** Short, plain notification emails. Without MAILTRAP_API_KEY (local and tests) nothing is sent. */

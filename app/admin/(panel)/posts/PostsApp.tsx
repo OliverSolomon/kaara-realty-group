@@ -357,7 +357,7 @@ function Composer({ initial, connections, onClose, onSaved, onDeleted }: {
               )}
             </div>
 
-            <input aria-label="Link" type="url" value={draft.linkUrl} onChange={(event) => update({ linkUrl: event.target.value })} placeholder="https://www.kaararealtygroup.com/properties/..." className={FIELD} />
+            <input aria-label="Link" type="url" value={draft.linkUrl} onChange={(event) => update({ linkUrl: event.target.value })} placeholder="https://kaararealtygroup.com/properties/..." className={FIELD} />
 
             <div>
               <p className={LABEL}>Images</p>

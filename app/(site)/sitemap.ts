@@ -8,6 +8,14 @@ const baseUrl = SITE_URL;
 
 export const revalidate = 3600;
 
+/**
+ * Next writes sitemap URLs into the XML without escaping them. One listing's slug held spaces and a bare "&", which made
+ * the whole file invalid, so Google could read none of it. Encode each path segment and escape "&".
+ */
+const xmlSafe = (url: string) => url.replace(/&(?!amp;|lt;|gt;|quot;|apos;)/g, '&amp;');
+const pageUrl = (path: string) =>
+  xmlSafe(`${baseUrl}${path.split('/').map((part) => (part ? encodeURIComponent(decodeURIComponent(part)) : part)).join('/')}`);
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
@@ -35,13 +43,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
       ...staticRoutes,
       ...properties.map((p) => ({
-        url: `${baseUrl}/properties/${p.slug}`,
+        url: pageUrl(`/properties/${p.slug}`),
         lastModified: new Date(p._updatedAt),
         changeFrequency: 'weekly' as const,
         priority: 0.8,
       })),
       ...insights.map((p) => ({
-        url: `${baseUrl}/market-insights/${p.slug}`,
+        url: pageUrl(`/market-insights/${p.slug}`),
         lastModified: new Date(p._updatedAt),
         changeFrequency: 'monthly' as const,
         priority: 0.6,

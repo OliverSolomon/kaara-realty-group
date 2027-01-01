@@ -30,11 +30,11 @@ export const SITE_SHORT_NAME = 'Kaara Realty Group'
 export const SITE_TAGLINE = 'Luxury Real Estate in Kenya'
 export const OG_IMAGE = `${SITE_URL}/og-image.png`
 
-/** The host that answers directly. The bare domain redirects, which link previews can drop. */
-export const SHARE_ORIGIN = SITE_URL.replace(
-  /^https:\/\/kaararealtygroup\.com$/,
-  'https://www.kaararealtygroup.com'
-)
+/**
+ * The host that answers directly, so link previews never follow a redirect. Since 2027-01-01 the bare domain is the
+ * primary one on Vercel (www redirects to it), matching the canonical tags and what Google already indexed.
+ */
+export const SHARE_ORIGIN = SITE_URL
 
 /** The generated 1200x630 card for a page, listing or article. */
 export function shareImage(kind: 'page' | 'property' | 'insight', slug: string) {
