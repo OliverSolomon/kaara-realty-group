@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { PiArrowsClockwise, PiCheckCircle, PiGoogleLogo, PiPlugs, PiUploadSimple, PiWarningCircle } from "react-icons/pi";
+import { PiArrowLeft, PiArrowsClockwise, PiCheckCircle, PiGoogleLogo, PiPlugs, PiUploadSimple, PiWarningCircle } from "react-icons/pi";
 import { confirmDialog } from "@/components/admin/Dialogs";
 import Select from "@/components/admin/Select";
 import type { GoogleStatus } from "@/lib/google/settings";
@@ -91,6 +92,9 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
 
   return (
     <div className="max-w-3xl pb-16">
+      <Link href="/admin/integrations" className="mb-3 inline-flex min-h-10 items-center gap-1.5 text-sm text-[#7fd0c1] hover:underline">
+        <PiArrowLeft size={14} aria-hidden="true" /> Integrations
+      </Link>
       <PageHead
         title="Google"
         lead="One connection for Search Console, Analytics and Google Ads. Change the Google account here at any time; nothing needs to be set anywhere else."

@@ -3,6 +3,7 @@ import { PiCalendarCheck, PiShareNetwork, PiTray } from "react-icons/pi";
 import { requireAdmin } from "@/lib/auth/admin";
 import { PERMISSIONS, levelFor, levelPermission, permissionLabel, permissionsFor, roleLabel, type LeveledModule } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
+import { integrationValue, loadIntegrationSecrets } from "@/lib/integrations/secrets";
 import { bucketReady } from "@/lib/mediaServer";
 import { DEFAULT_CHANNELS, NOTIFICATION_KINDS, type NotificationPrefs } from "@/lib/notify";
 import NotificationSettings from "@/components/admin/NotificationSettings";
@@ -18,6 +19,7 @@ const HEADING = "text-[10px] font-bold uppercase tracking-[0.2em] text-white/45"
 
 export default async function AccountPage() {
   const staff = await requireAdmin();
+  await loadIntegrationSecrets();
   const pool = getPool();
   const [profile, stats] = await Promise.all([
     pool?.query<{ display_name: string | null; title: string | null; phone: string | null; bio: string | null; avatar_url: string | null; notify_prefs: NotificationPrefs }>(
@@ -70,7 +72,7 @@ export default async function AccountPage() {
         <h2 id="notify-heading" className={HEADING}>Notifications</h2>
         <p className="mb-4 mt-1 text-sm text-white/55">Do you want to be notified? Choose what reaches you and where: in the app, on your phone, or by email.</p>
         <NotificationSettings kinds={NOTIFICATION_KINDS} defaults={DEFAULT_CHANNELS} initial={row?.notify_prefs ?? {}} permissions={granted} />
-        {!process.env.MAILTRAP_API_KEY && <p className="mt-3 text-xs text-white/40">Email delivery is not set up on this server, so email choices are saved but not sent.</p>}
+        {!integrationValue("MAILTRAP_API_KEY") && <p className="mt-3 text-xs text-white/40">Email delivery is not set up on this server, so email choices are saved but not sent.</p>}
       </section>
 
       <section className={CARD} aria-labelledby="install-heading">
@@ -80,7 +82,7 @@ export default async function AccountPage() {
 
       <section className={CARD} aria-labelledby="access-heading">
         <h2 id="access-heading" className={HEADING}>Your access</h2>
-        <p className="mt-1 text-sm text-white/55">{staff.groupName ? `You are in the ${staff.groupName} group.` : `Your role is ${roleLabel(staff.role)}.`} Ask a super admin to change it.</p>
+        <p className="mt-1 text-sm text-white/55">{staff.groupName ? `You are in the ${staff.groupName} group.` : `Your role is ${roleLabel(staff.role)}.`} Ask an admin to change it.</p>
         <ul className="mt-3 flex flex-wrap gap-1.5">
           {PERMISSIONS.map((permission) => {
             const on = granted.includes(permission.id);

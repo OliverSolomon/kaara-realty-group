@@ -1,8 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { DialogHost } from "@/components/admin/Dialogs";
-import { Playfair_Display, Montserrat } from "next/font/google";
+import { Inter, Playfair_Display, Montserrat } from "next/font/google";
 import "../(site)/globals.css";
 
+/**
+ * The workspace reads in Inter: drawn for screens, with a tall x-height, open letter shapes and tabular figures, so long
+ * days of lists, tables and forms stay easy on the eyes. The website's typefaces stay loaded for the article preview.
+ * The .kworkspace rules at the end of globals.css apply it.
+ */
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"] });
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"] });
 
@@ -33,7 +39,7 @@ export const viewport: Viewport = {
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${playfair.variable} ${montserrat.variable} min-h-dvh bg-[#100b28] font-sans text-[#efebe3] antialiased`}>
+      <body className={`${inter.variable} ${playfair.variable} ${montserrat.variable} kworkspace min-h-dvh bg-[#100b28] text-[#efebe3] antialiased`}>
         {children}
         <DialogHost />
       </body>

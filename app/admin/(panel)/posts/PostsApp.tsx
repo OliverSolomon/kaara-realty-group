@@ -183,7 +183,7 @@ export default function PostsApp({ initialPosts, connections, seed }: { initialP
           {posts.map((post) => (
             <li key={post.id}>
               <button type="button" onClick={() => setDraft(fromPost(post))} className="flex w-full flex-wrap items-center gap-3 p-4 text-left hover:bg-white/5">
-                <span className={`border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] ${STATUS_STYLE[post.status]}`}>{post.status}</span>
+                <span className={`border px-2 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[post.status]}`}>{post.status}</span>
                 <span className="min-w-0 flex-1 truncate text-sm">{post.title || post.body.slice(0, 90) || "Untitled"}</span>
                 <span className="text-xs text-white/45">{post.channels.map((channel) => CHANNEL_INFO[channel].label).join(", ")}</span>
                 {post.scheduled_for && <span className="text-xs text-white/45">{new Date(post.scheduled_for).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}

@@ -20,7 +20,7 @@ interface Access {
   groupName: string | null;
 }
 
-/** Owners listed in ADMIN_EMAILS. They are always super admins and cannot be changed in the app. */
+/** Founding owners listed in ADMIN_EMAILS. They are always super admins; only their password can be set in the app. */
 export function ownerEmails() {
   return (process.env.ADMIN_EMAILS || "")
     .split(",")

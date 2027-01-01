@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server';
 import { MailtrapClient } from 'mailtrap';
 
 import { getEnquiryInbox } from '@/lib/enquiryInbox';
+import { integrationValue, loadIntegrationSecrets } from '@/lib/integrations/secrets';
 import { cleanAttribution, cleanPath, clip, recordLead, withinRateLimit } from '@/lib/leads';
 
 // Initialize Mailtrap lazily to avoid build-time errors if API key is missing
 let client: MailtrapClient | null = null;
+let clientToken: string | undefined;
 
 export async function POST(request: Request) {
   try {
@@ -32,15 +34,19 @@ export async function POST(request: Request) {
     });
 
     let emailed = false;
-    const apiKey = process.env.MAILTRAP_API_KEY;
+    await loadIntegrationSecrets();
+    const apiKey = integrationValue('MAILTRAP_API_KEY');
     if (!apiKey) {
-      console.error('MAILTRAP_API_KEY is not defined in environment variables.');
+      console.error('No Mailtrap token (Workspace → Integrations or MAILTRAP_API_KEY), sign-up could not be emailed.');
     } else {
       try {
-        client ??= new MailtrapClient({ token: apiKey });
+        if (!client || clientToken !== apiKey) {
+          client = new MailtrapClient({ token: apiKey });
+          clientToken = apiKey;
+        }
         // Sent to the inbox set in Studio → Settings → Contact Details.
         await client.send({
-          from: { email: 'noreply@www.kaararealtygroup.com', name: 'Kaara Realty Collective' },
+          from: { email: integrationValue('ENQUIRY_FROM_EMAIL')!, name: 'Kaara Realty Collective' },
           to: await getEnquiryInbox(),
           reply_to: { email: subscriber },
           subject: 'New Newsletter Subscription: Kaara Realty Group',

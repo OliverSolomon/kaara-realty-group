@@ -45,7 +45,7 @@ export default function LaunchSplash() {
   return (
     <div aria-hidden="true" className={`klaunch fixed inset-0 z-[120] flex items-center justify-center bg-[#100b28] ${phase === "leave" ? "klaunch-leave" : ""}`}>
       <div className="klaunch-mark flex flex-col items-center">
-        <span className="font-serif text-4xl tracking-[0.18em]">KAARA</span>
+        <span data-keep-type className="font-serif text-4xl tracking-[0.18em]">KAARA</span>
         <span className="mt-3 h-px w-16 bg-[#7fd0c1] klaunch-line" />
         <span className="mt-3 text-[10px] font-bold uppercase tracking-[0.32em] text-white/50">Workspace</span>
       </div>

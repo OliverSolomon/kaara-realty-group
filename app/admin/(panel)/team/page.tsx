@@ -3,12 +3,14 @@ import { isPermission, isStaffRole, type Permission } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
 import TeamApp, { type StaffGroup, type TeamMember } from "./TeamApp";
 
+export const metadata = { title: "Team" };
+
 export default async function TeamPage() {
   const admin = await requireAdmin("users");
   const pool = getPool();
   const [result, groupRows, profiles, invited] = await Promise.all([
     pool?.query<{ email: string; name: string | null; role: string; active: boolean; group_id: string | null }>(
-      "SELECT email, name, role, active, group_id FROM staff_users ORDER BY lower(coalesce(name, email))"
+      "SELECT email, name, role, active, group_id FROM staff_users ORDER BY active DESC, lower(coalesce(name, email))"
     ),
     pool?.query<{ id: string; name: string; description: string; permissions: string[]; members: number }>(
       "SELECT g.id, g.name, g.description, g.permissions, (SELECT count(*)::int FROM staff_users s WHERE s.group_id = g.id) AS members FROM staff_groups g ORDER BY g.name"
@@ -24,5 +26,6 @@ export default async function TeamPage() {
   const known = new Set([...owners, ...staff].map((member) => member.email));
   const pending = (invited?.rows ?? []).map((row) => row.email).filter((email) => !known.has(email));
   const groups: StaffGroup[] = (groupRows?.rows ?? []).map((row) => ({ ...row, permissions: row.permissions.filter(isPermission) as Permission[] }));
-  return <TeamApp members={[...owners, ...staff]} me={admin.email} pending={pending} groups={groups} />;
+  // A super admin's login already has the staff-tools role, so Team can bring everyone else's in line (see syncTeamLogins).
+  return <TeamApp members={[...owners, ...staff]} me={admin.email} pending={pending} groups={groups} syncLogins={admin.role === "super_admin" && !admin.permissions} />;
 }
