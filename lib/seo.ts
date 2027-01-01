@@ -100,6 +100,38 @@ export const PRIME_NEIGHBOURHOODS = [
   'Nyari',
 ]
 
+/**
+ * A page's public URL, spelled the way the sitemap spells it: each path segment percent-encoded once, so a slug with
+ * spaces or "&" becomes one valid URL. The sitemap, IndexNow and the crawl health check all use this.
+ */
+export function publicUrl(path = ''): string {
+  const encoded = path
+    .split('/')
+    .map((part) => {
+      if (!part) return part
+      try {
+        return encodeURIComponent(decodeURIComponent(part))
+      } catch {
+        return encodeURIComponent(part)
+      }
+    })
+    .join('/')
+  return `${SITE_URL}${encoded}`
+}
+
+/** Social profiles from Studio settings, for sameAs. */
+function socialProfiles(settings?: any): string[] {
+  const socials = settings?.socials ?? {}
+  return [socials.linkedin, socials.instagram, socials.facebook, socials.youtube, socials.x, socials.twitter].filter(
+    (url): url is string => typeof url === 'string' && /^https?:\/\//.test(url)
+  )
+}
+
+/** The brand logo uploaded in Studio, or the share card when none is set. */
+function logoOf(settings?: any): string {
+  return settings?.brand?.logoPrimary || OG_IMAGE
+}
+
 export function absoluteUrl(path = ''): string {
   if (!path) return SITE_URL
   if (path.startsWith('http')) return path
@@ -110,15 +142,7 @@ export function absoluteUrl(path = ''): string {
 
 export function organizationSchema(settings?: any) {
   const contact = settings?.contact ?? {}
-  const socials = settings?.socials ?? {}
-  const sameAs = [
-    socials.linkedin,
-    socials.instagram,
-    socials.facebook,
-    socials.youtube,
-    socials.x,
-    socials.twitter,
-  ].filter(Boolean)
+  const sameAs = socialProfiles(settings)
 
   return {
     '@type': 'Organization',
@@ -126,7 +150,7 @@ export function organizationSchema(settings?: any) {
     name: SITE_NAME,
     alternateName: SITE_SHORT_NAME,
     url: SITE_URL,
-    logo: { '@type': 'ImageObject', url: OG_IMAGE },
+    logo: { '@type': 'ImageObject', url: logoOf(settings) },
     description: DEFAULT_DESCRIPTION,
     ...(contact.phone ? { telephone: contact.phone } : {}),
     ...(contact.email ? { email: contact.email } : {}),
@@ -150,15 +174,18 @@ export function organizationSchema(settings?: any) {
  */
 export function realEstateAgentSchema(settings?: any) {
   const contact = settings?.contact ?? {}
+  const sameAs = socialProfiles(settings)
   return {
     '@type': 'RealEstateAgent',
     '@id': AGENT_ID,
     name: SITE_NAME,
     url: SITE_URL,
+    logo: logoOf(settings),
     image: OG_IMAGE,
     description: DEFAULT_DESCRIPTION,
     ...(contact.phone ? { telephone: contact.phone } : {}),
     ...(contact.email ? { email: contact.email } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
     priceRange: 'KES 15,000,000 – KES 500,000,000',
     currenciesAccepted: 'KES, USD',
     address: {
@@ -229,12 +256,37 @@ function amenityDisplayName(value: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
+/** The asking price, or for a short stay with no asking price, the nightly rate as a unit price. */
 function priceOf(property: any) {
   const raw = typeof property.price === 'object' ? property.price?.amount : property.price
   const currency =
     (typeof property.price === 'object' ? property.price?.currency : undefined) || 'KES'
   const price = String(raw ?? '').replace(/[^0-9.]/g, '')
-  return price ? { price, priceCurrency: currency.toUpperCase() } : null
+  if (price) return { price, priceCurrency: isoCurrency(currency) }
+
+  const nightly = String(property.dailyRate?.amount ?? '').replace(/[^0-9.]/g, '')
+  if (property.listingType !== 'stay' || !nightly) return null
+  const priceCurrency = isoCurrency(property.dailyRate?.currency)
+  return {
+    price: nightly,
+    priceCurrency,
+    priceSpecification: { '@type': 'UnitPriceSpecification', price: nightly, priceCurrency, unitText: 'per night' },
+  }
+}
+
+/** Studio offers "KSh" for shillings; schema.org and Google want the ISO 4217 code. */
+export function isoCurrency(currency?: string | null): string {
+  const code = (currency || 'KES').trim().toUpperCase()
+  return code === 'KSH' || code === 'KSHS' ? 'KES' : code
+}
+
+function imagesOf(property: any): string[] {
+  return [
+    property.imageUrl,
+    ...((property.media ?? []).map((m: any) => m?.url).filter(Boolean) as string[]),
+  ]
+    .filter((url, i, all) => url && all.indexOf(url) === i)
+    .slice(0, 6)
 }
 
 /**
@@ -247,12 +299,7 @@ export function propertyProductSchema(property: any) {
   const districtName =
     typeof property.district === 'object' ? property.district?.name : property.district
   const offer = priceOf(property)
-  const images = [
-    property.imageUrl,
-    ...((property.media ?? []).map((m: any) => m?.url).filter(Boolean) as string[]),
-  ]
-    .filter(Boolean)
-    .slice(0, 6)
+  const images = imagesOf(property)
 
   return {
     '@type': 'Product',
@@ -285,6 +332,7 @@ export function realEstateListingSchema(property: any) {
     typeof property.district === 'object' ? property.district?.name : property.district
   const offer = priceOf(property)
   const coords = extractLatLng(property.googleMapsUrl)
+  const images = imagesOf(property)
 
   const amenityFeature = [...(property.amenities ?? []), ...(property.otherAmenities ?? [])]
     .slice(0, 30)
@@ -301,7 +349,7 @@ export function realEstateListingSchema(property: any) {
     description:
       property.shortDescription ||
       `${property.title} — luxury property in ${districtName || 'Nairobi'}, Kenya.`,
-    ...(property.imageUrl ? { image: [property.imageUrl] } : {}),
+    ...(images.length ? { image: images } : {}),
     ...(property._createdAt ? { datePosted: property._createdAt } : {}),
     ...(offer
       ? {

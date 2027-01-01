@@ -17,6 +17,7 @@ export const NOTIFICATION_KINDS = {
   "media.added": { label: "New media", summary: "Another person adds photos or videos to the library.", permission: "library" },
   "shared.item": { label: "Shared with you", summary: "Someone shares a link, file or group with you.", permission: null },
   "form.response": { label: "Form responses", summary: "Someone answers a questionnaire or review form.", permission: null },
+  "seo.alert": { label: "Search crawl problems", summary: "The daily check finds something stopping Google or Bing reading the site.", permission: "content" },
 } as const satisfies Record<string, { label: string; summary: string; permission: Permission | null }>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
@@ -55,6 +56,7 @@ export const DEFAULT_CHANNELS: Record<NotificationKind, Record<Channel, boolean>
   "media.added": { app: true, push: false, email: false },
   "shared.item": { app: true, push: true, email: false },
   "form.response": { app: true, push: true, email: false },
+  "seo.alert": { app: true, push: true, email: true },
 };
 
 export function channelOn(prefs: NotificationPrefs | undefined, kind: NotificationKind, channel: Channel) {

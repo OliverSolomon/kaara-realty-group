@@ -2,30 +2,32 @@ import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 
 /**
- * AI / LLM crawlers we explicitly welcome.
+ * Search and AI crawlers we explicitly welcome.
  *
- * These are the agents that populate ChatGPT, Claude, Perplexity, Google AI
- * Overviews and Apple Intelligence. Many sites block them by default via CDN
- * rules or a blanket disallow; doing so removes the site from AI answers
- * entirely. Naming them with an explicit allow is the cheapest possible
- * generative-engine win.
+ * These are the agents behind Google, Bing (which also feeds Copilot and ChatGPT search), ChatGPT, Claude, Perplexity,
+ * Gemini, Apple Intelligence, DuckDuckGo and Mistral. A crawler obeys only the most specific group that names it, so
+ * each named group repeats the same disallows as "*"; naming a bot with a bare allow would open /studio and /api to it.
  */
-const AI_BOTS = [
-  "GPTBot",
-  "OAI-SearchBot",
-  "ChatGPT-User", // OpenAI
-  "ClaudeBot",
-  "anthropic-ai",
-  "Claude-Web", // Anthropic
-  "PerplexityBot",
-  "Perplexity-User", // Perplexity
-  "Google-Extended", // Google Gemini / AI Overviews
-  "Applebot-Extended", // Apple Intelligence
+const NAMED_BOTS = [
+  "Googlebot",
   "Bingbot",
+  "OAI-SearchBot", // ChatGPT search index
+  "ChatGPT-User", // ChatGPT fetching a page for a user
+  "GPTBot", // OpenAI training
+  "Claude-SearchBot", // Claude search index
+  "Claude-User", // Claude fetching a page for a user
+  "ClaudeBot", // Anthropic training
+  "PerplexityBot",
+  "Perplexity-User",
+  "Google-Extended", // Gemini / AI Overviews
+  "Applebot",
+  "Applebot-Extended", // Apple Intelligence
+  "DuckAssistBot",
+  "meta-externalagent",
+  "MistralAI-User",
   "Amazonbot",
-  "CCBot", // Common Crawl — feeds many models
+  "CCBot", // Common Crawl, which feeds many models
   "cohere-ai",
-  "Meta-ExternalAgent",
 ];
 
 export default function robots(): MetadataRoute.Robots {
@@ -35,7 +37,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow },
-      { userAgent: AI_BOTS, allow: "/", disallow },
+      ...NAMED_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
     host: SITE_URL,
