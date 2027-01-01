@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 // The install manifest is linked only on signed-in pages, so visitors and the login page are never offered an install.
 export const metadata: Metadata = { manifest: "/admin.webmanifest" };
 
-const NAV: (NavItem & { permission?: Permission })[] = [
+const NAV: (NavItem & { permission?: Permission | Permission[] })[] = [
   { href: "/admin", label: "Leads", icon: "leads", permission: "leads" },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: "whatsapp", permission: "whatsapp" },
   { href: "/admin/tasks", label: "To-dos", icon: "tasks" },
@@ -30,6 +30,9 @@ const NAV: (NavItem & { permission?: Permission })[] = [
   { href: "/admin/posts", label: "Posts", icon: "posts", permission: "posts" },
   { href: "/admin/mail", label: "Mail", icon: "mail", permission: "mail" },
   { href: "/admin/content", label: "Content", icon: "content", permission: "content" },
+  { href: "/admin/search", label: "Search", icon: "search", permission: "search" },
+  { href: "/admin/ads", label: "Google Ads", icon: "ads", permission: "ads" },
+  { href: "/admin/google", label: "Google", icon: "google", permission: ["search", "ads"] },
   { href: "/admin/design", label: "Design", icon: "design", permission: "design" },
   { href: "/admin/library", label: "Library", icon: "library", permission: "library" },
   { href: "/admin/team", label: "Team", icon: "team", permission: "users" },
