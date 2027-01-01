@@ -5,7 +5,7 @@ import { googleRedirectUri } from "@/lib/google/auth";
 import { getGoogleSettings, toStatus } from "@/lib/google/settings";
 import GoogleApp from "./GoogleApp";
 
-export const metadata = { title: "Google · Kaara" };
+export const metadata = { title: "Google" };
 
 export default async function GooglePage({ searchParams }: { searchParams: Promise<{ googleConnected?: string; googleError?: string }> }) {
   const staff = await requireAdmin(["search", "ads"]);

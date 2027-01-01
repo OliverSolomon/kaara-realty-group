@@ -7,11 +7,19 @@ const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["lati
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Kaara Workspace",
+  title: { default: "Kaara Workspace", template: "%s · Kaara Workspace" },
   applicationName: "Kaara Workspace",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "Kaara", statusBarStyle: "black-translucent" },
-  icons: { apple: "/apple-icon.png" },
+  // Its own icon, so the workspace tab is never mistaken for the public website's.
+  icons: {
+    icon: [
+      { url: "/admin-icons/favicon.svg", type: "image/svg+xml" },
+      { url: "/admin-icons/favicon-48.png", sizes: "48x48", type: "image/png" },
+    ],
+    shortcut: "/admin-icons/favicon-48.png",
+    apple: "/admin-icons/apple-touch-icon.png",
+  },
   formatDetection: { telephone: false },
 };
 

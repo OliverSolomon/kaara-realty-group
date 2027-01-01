@@ -11,7 +11,7 @@ import SignOutButton from "../SignOutButton";
 import PasswordForm from "./PasswordForm";
 import ProfileForm from "./ProfileForm";
 
-export const metadata = { title: "Account · Kaara" };
+export const metadata = { title: "Account" };
 
 const CARD = "border border-white/10 bg-[#171232] p-4 sm:p-6";
 const HEADING = "text-[10px] font-bold uppercase tracking-[0.2em] text-white/45";

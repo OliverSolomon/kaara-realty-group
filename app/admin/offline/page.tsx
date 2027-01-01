@@ -1,6 +1,6 @@
 import { PiWifiSlash } from "react-icons/pi";
 
-export const metadata = { title: "Offline · Kaara" };
+export const metadata = { title: "Offline" };
 
 export default function OfflinePage() {
   return (
