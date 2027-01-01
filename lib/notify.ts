@@ -2,6 +2,7 @@ import "server-only";
 import { MailtrapClient } from "mailtrap";
 import webpush from "web-push";
 import { getPool } from "@/lib/db";
+import { integrationValue, loadIntegrationSecrets } from "@/lib/integrations/secrets";
 import { peopleWith } from "@/lib/people";
 import type { Permission } from "@/lib/auth/roles";
 
@@ -111,15 +112,18 @@ async function push(emails: string[], input: NotifyInput, ids: Map<string, strin
   );
 }
 
-let mailer: MailtrapClient | null = null;
+let mailer: { token: string; client: MailtrapClient } | null = null;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://kaararealtygroup.com";
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-/** Short, plain notification emails. Without MAILTRAP_API_KEY (local and tests) nothing is sent. */
+/** Short, plain notification emails. Without a Mailtrap token (local and tests) nothing is sent. */
 async function email(emails: string[], input: NotifyInput) {
-  const token = process.env.MAILTRAP_API_KEY;
-  if (!emails.length || !token) return;
-  mailer ??= new MailtrapClient({ token });
+  await loadIntegrationSecrets();
+  const token = integrationValue("MAILTRAP_API_KEY");
+  const from = integrationValue("NOTIFY_FROM_EMAIL") || integrationValue("ENQUIRY_FROM_EMAIL");
+  if (!emails.length || !token || !from) return;
+  // A token changed in Integrations takes effect without a redeploy.
+  if (mailer?.token !== token) mailer = { token, client: new MailtrapClient({ token }) };
   const link = new URL(input.link || "/admin/notifications", SITE).href;
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#1a1530">
     <p style="font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#4f9d8f;margin:0 0 12px">Kaara Workspace</p>
@@ -130,8 +134,8 @@ async function email(emails: string[], input: NotifyInput) {
   </div>`;
   await Promise.allSettled(
     emails.map((to) =>
-      mailer!.send({
-        from: { email: "noreply@www.kaararealtygroup.com", name: "Kaara Workspace" },
+      mailer!.client.send({
+        from: { email: from, name: "Kaara Workspace" },
         to: [{ email: to }],
         subject: input.title.slice(0, 150),
         html,

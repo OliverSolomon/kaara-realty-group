@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
-import { can, homeFor, permissionsFor, roleLabel, type Permission } from "@/lib/auth/roles";
+import { INTEGRATIONS_VISIBLE_TO, can, homeFor, permissionsFor, roleLabel, type Permission } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
 import { DEFAULT_CHANNELS, NOTIFICATION_KINDS, type NotificationPrefs } from "@/lib/notify";
 import { Avatar } from "@/components/admin/Avatars";
@@ -32,10 +32,11 @@ const NAV: (NavItem & { permission?: Permission | Permission[] })[] = [
   { href: "/admin/content", label: "Content", icon: "content", permission: "content" },
   { href: "/admin/search", label: "Search", icon: "search", permission: "search" },
   { href: "/admin/ads", label: "Google Ads", icon: "ads", permission: "ads" },
-  { href: "/admin/google", label: "Google", icon: "google", permission: ["search", "ads"] },
   { href: "/admin/design", label: "Design", icon: "design", permission: "design" },
   { href: "/admin/library", label: "Library", icon: "library", permission: "library" },
   { href: "/admin/team", label: "Team", icon: "team", permission: "users" },
+  // The Google connection, WhatsApp and email keys, mailboxes and the rest; /admin/google opens from here.
+  { href: "/admin/integrations", label: "Integrations", icon: "integrations", permission: INTEGRATIONS_VISIBLE_TO },
   { href: "/admin/account", label: "Account", icon: "account" },
 ];
 

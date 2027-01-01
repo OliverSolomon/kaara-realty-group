@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Montserrat } from "next/font/google";
 import { SanityLive } from "@/sanity/lib/live";
 import JsonLd from "@/components/JsonLd";
+import { GTM_CONTAINER_ID } from "@/lib/site";
 import { SITE_SETTINGS_QUERY } from "@/sanity/lib/queries";
 import { sanityFetch } from "@/sanity/lib/live";
 import {
@@ -102,7 +103,7 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
       <head>
         {/* Google Tag Manager: one tag, first thing in <head>, public site only. */}
-        <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-NVGPNHK6"></script>
+        <script async src={`https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`}></script>
         <script
           dangerouslySetInnerHTML={{
             __html:

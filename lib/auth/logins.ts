@@ -1,5 +1,5 @@
 import "server-only";
-import type { StaffRole } from "@/lib/auth/roles";
+import { can, type StaffRole } from "@/lib/auth/roles";
 import { getAuth } from "@/lib/auth/server";
 
 type AuthReply<T = unknown> = Promise<{ data?: T | null; error?: { message?: string } | null }>;
@@ -23,15 +23,19 @@ export async function loginId(email: string) {
   const { data, error } = await authAdmin().listUsers({
     query: { searchField: "email", searchOperator: "contains", searchValue: email, limit: 10 },
   });
-  if (error) throw new Error("The login account could not be read.");
+  // The login service's staff tools only answer sessions whose login role is admin (see syncLogin).
+  if (error) throw new Error("The login service refused this change. If you were made an admin recently, sign out and back in; if it persists, ask a super admin to open Team once.");
   return (data?.users ?? []).find((user) => user.email.toLowerCase() === email)?.id;
 }
 
-/** Only super admins may use the login service's staff tools, so its role follows the staff role. */
-export async function syncLogin(email: string, role: StaffRole, endSessions: boolean) {
+/**
+ * Only people who manage the Team (admins and super admins on their role, not in a custom group) may use the login
+ * service's staff tools, so the login role follows that. Pass null for anyone who must not have them.
+ */
+export async function syncLogin(email: string, role: StaffRole | null, endSessions: boolean) {
   const userId = await loginId(email);
   if (!userId) return;
-  const { error } = await authAdmin().setRole({ userId, role: role === "super_admin" ? "admin" : "user" });
+  const { error } = await authAdmin().setRole({ userId, role: role && can(role, "users") ? "admin" : "user" });
   if (error) throw new Error("The login account could not be updated.");
   if (endSessions) await authAdmin().revokeUserSessions({ userId });
 }

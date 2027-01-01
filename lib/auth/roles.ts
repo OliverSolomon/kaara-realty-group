@@ -13,14 +13,14 @@ export const ROLES: { id: StaffRole; label: string; summary: string; permissions
   {
     id: "super_admin",
     label: "Super admin",
-    summary: "Everything, including adding staff and changing roles.",
+    summary: "Everything. At least one super admin (or founding owner) always remains.",
     permissions: ["leads", "whatsapp", "mail", "posts", "content", "search:manage", "ads:manage", "design", "library", "users"],
   },
   {
     id: "admin",
     label: "Admin",
-    summary: "Every module, but cannot manage staff.",
-    permissions: ["leads", "whatsapp", "mail", "posts", "content", "search:manage", "ads:manage", "design", "library"],
+    summary: "Every module, and Team: adding people, changing their role or group, and setting passwords.",
+    permissions: ["leads", "whatsapp", "mail", "posts", "content", "search:manage", "ads:manage", "design", "library", "users"],
   },
   {
     id: "sales",
@@ -73,7 +73,7 @@ export const PERMISSIONS: { id: Module; label: string; summary: string; levels?:
   },
   { id: "design", label: "Design", summary: "The design studio." },
   { id: "library", label: "Library", summary: "Photos and videos." },
-  { id: "users", label: "Team", summary: "Adding staff, roles and groups." },
+  { id: "users", label: "Team", summary: "Adding staff, changing roles and groups, and setting passwords." },
 ];
 
 export const LEVELS: { id: Level; label: string }[] = [
@@ -130,6 +130,9 @@ export function can(subject: Subject, needed: Permission | Permission[]) {
   const granted = permissionsFor(subject);
   return (Array.isArray(needed) ? needed : [needed]).some((permission) => granted.includes(permission));
 }
+
+/** Workspace → Integrations: anyone using a module that depends on a connection sees it; changing one needs more. */
+export const INTEGRATIONS_VISIBLE_TO: Permission[] = ["search", "ads", "whatsapp", "mail", "posts", "content", "users"];
 
 const HOME: [Permission, string][] = [
   ["leads", "/admin"],

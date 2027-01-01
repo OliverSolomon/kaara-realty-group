@@ -1179,3 +1179,56 @@ html[dir="rtl"] :is(.leaflet-container, iframe, a[href^="tel:"], [data-ltr]) {
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/*
+ * ---------- Workspace: reading comfort ----------
+ * The admin root layout puts .kworkspace on <body>, so this reaches every workspace page and every dialog or sheet
+ * that portals to <body>; the public website never has the class. Inside Tailwind's utilities layer and written with
+ * :where(), so each rule weighs the same as the utility it adjusts and hover/pressed variants still win.
+ * - One screen typeface (Inter, loaded in app/admin/layout.tsx) instead of the site's display serif and wide sans.
+ * - Sentence case instead of tiny letter-spaced capitals; nothing under 12px; figures line up in tables.
+ * - Muted text raised to at least 4.5:1 (WCAG AA) on the navy surfaces (#100b28, #171232, #1d1740).
+ * Anything marked data-keep-type (the article preview, the launch wordmark) keeps the website's typography.
+ */
+@layer utilities {
+  .kworkspace {
+    --k-font: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--k-font);
+    /* Inter's open digits and a distinguishable capital I and lower-case l. */
+    font-feature-settings: "cv05", "cv08", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+  :where(.kworkspace) .font-sans:not(:where([data-keep-type], [data-keep-type] *)) {
+    font-family: var(--k-font);
+  }
+  :where(.kworkspace) .font-serif:not(:where([data-keep-type], [data-keep-type] *)) {
+    font-family: var(--k-font);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  :where(.kworkspace) .uppercase:not(:where([data-keep-type], [data-keep-type] *)) {
+    text-transform: none;
+  }
+  :where(.kworkspace) [class*="tracking-[0."]:not(:where([data-keep-type], [data-keep-type] *)) {
+    letter-spacing: normal;
+  }
+  :where(.kworkspace) :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]):not(:where([data-keep-type], [data-keep-type] *)) {
+    font-size: 12px;
+  }
+  :where(.kworkspace) table,
+  :where(.kworkspace) .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+  /* White at 25-50% falls to 2.2-5:1 on the raised navy; one muted tone at 56% keeps 5.9:1 or better everywhere. */
+  :where(.kworkspace) :is(.text-white\/25, .text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45, .text-white\/50):not(:where([data-keep-type] *)) {
+    color: rgb(255 255 255 / 0.56);
+  }
+  /* Bone on jade is 4.1:1; white is 4.9:1, so every filled jade button and pill passes AA. */
+  :where(.kworkspace) .bg-\[\#2e7d6f\] {
+    color: #fff;
+  }
+  :where(.kworkspace) :is(a, button, summary, [role="button"], [role="tab"], [role="radio"]):focus-visible {
+    outline: 2px solid #7fd0c1;
+    outline-offset: 2px;
+  }
+}

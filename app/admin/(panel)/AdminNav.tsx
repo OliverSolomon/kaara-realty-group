@@ -15,6 +15,7 @@ import {
   PiMagnifyingGlass,
   PiMegaphone,
   PiPaintBrush,
+  PiPlugs,
   PiShareNetwork,
   PiUserCircle,
   PiUsersThree,
@@ -32,6 +33,7 @@ const ICONS = {
   search: PiMagnifyingGlass,
   ads: PiMegaphone,
   google: PiGoogleLogo,
+  integrations: PiPlugs,
   design: PiPaintBrush,
   library: PiImages,
   team: PiUsersThree,
@@ -43,7 +45,9 @@ const ICONS = {
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: number };
 
 /** The deepest matching link wins, so /admin only lights up on the lead pages. */
-function activeHref(pathname: string, items: NavItem[]) {
+function activeHref(path: string, items: NavItem[]) {
+  // The Google connection is opened from Integrations.
+  const pathname = path.startsWith("/admin/google") ? "/admin/integrations" : path;
   const matches = items.filter((item) =>
     item.href === "/admin"
       ? pathname === "/admin" || pathname.startsWith("/admin/leads")

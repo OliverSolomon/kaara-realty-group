@@ -1,5 +1,8 @@
 export type ListingType = "buy" | "sell" | "stay";
 
+/** The Google Tag Manager container on every public page (the Analytics and Ads tags live inside it). */
+export const GTM_CONTAINER_ID = "GTM-NVGPNHK6";
+
 export const PRIMARY_NAV = [
   { label: "Buy", href: "/buy" },
   { label: "Sell", href: "/sell" },

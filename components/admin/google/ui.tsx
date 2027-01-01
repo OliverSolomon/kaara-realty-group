@@ -80,7 +80,8 @@ export function NotConnected({ message, canFix }: { message: string; canFix: boo
 
 export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "good" | "bad" | "warn" }) {
   const tones = { neutral: "bg-white/10 text-white/70", good: "bg-[#2e7d6f]/25 text-[#7fd0c1]", bad: "bg-[#f0a08a]/15 text-[#f0a08a]", warn: "bg-[#d8c07a]/15 text-[#d8c07a]" };
-  return <span className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] ${tones[tone]}`}>{children}</span>;
+  // Sentence case: the first letter is raised, so "not set" and "approved" read as "Not set" and "Approved".
+  return <span className={`inline-block whitespace-nowrap px-2 py-0.5 text-xs font-semibold first-letter:uppercase ${tones[tone]}`}>{children}</span>;
 }
 
 export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (id: T) => void }) {

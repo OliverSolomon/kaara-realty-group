@@ -6,7 +6,8 @@ export interface AvatarPerson {
   avatarUrl?: string | null;
 }
 
-const TONES = ["#2e7d6f", "#7b61ff", "#b5654a", "#3f6fb5", "#9a7b2f", "#7d3f6e"];
+/** Deep enough that white initials pass WCAG AA (4.5:1) on every tone. */
+const TONES = ["#2e7d6f", "#6a4fe8", "#a0553c", "#3f6fb5", "#7e6322", "#7d3f6e"];
 
 function tone(email: string) {
   let hash = 0;

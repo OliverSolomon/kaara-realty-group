@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { MailtrapClient } from 'mailtrap';
 
 import { getEnquiryInbox } from '@/lib/enquiryInbox';
+import { integrationValue, loadIntegrationSecrets } from '@/lib/integrations/secrets';
 import { cleanAttribution, cleanPath, cleanSlug, clip, recordLead, withinRateLimit } from '@/lib/leads';
 
 let client: MailtrapClient | null = null;
+let clientToken: string | undefined;
 
 const SUBJECTS: Record<string, string> = {
   // 'Buy' in a subject line costs spam points on the receiving server.
@@ -96,12 +98,16 @@ export async function POST(request: Request) {
     });
 
     let emailed = false;
-    const apiKey = process.env.MAILTRAP_API_KEY;
+    await loadIntegrationSecrets();
+    const apiKey = integrationValue('MAILTRAP_API_KEY');
     if (!apiKey) {
-      console.error('MAILTRAP_API_KEY is not set, enquiry could not be emailed.');
+      console.error('No Mailtrap token (Workspace → Integrations or MAILTRAP_API_KEY), enquiry could not be emailed.');
     } else {
       try {
-        client ??= new MailtrapClient({ token: apiKey });
+        if (!client || clientToken !== apiKey) {
+          client = new MailtrapClient({ token: apiKey });
+          clientToken = apiKey;
+        }
         const entries = Object.entries(payload);
         if (lead) entries.push(['Lead reference', lead.ref]);
         const rows = entries
@@ -117,7 +123,7 @@ export async function POST(request: Request) {
           .join('');
 
         await client.send({
-          from: { email: 'noreply@www.kaararealtygroup.com', name: 'Kaara Realty Group Website' },
+          from: { email: integrationValue('ENQUIRY_FROM_EMAIL')!, name: 'Kaara Realty Group Website' },
           // Set in Studio → Settings → Contact Details → "Enquiry Emails Go To".
           to: await getEnquiryInbox(),
           // Hitting Reply in the inbox answers the client directly.

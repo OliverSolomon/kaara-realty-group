@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { PiArrowDown, PiArrowLeft, PiArrowUp, PiEye, PiPencilSimple, PiPlus, PiShareNetwork, PiTrash, PiUsers, PiX } from "react-icons/pi";
+import { PiArrowDown, PiArrowLeft, PiArrowUp, PiCaretRight, PiEye, PiPencilSimple, PiPlus, PiShareNetwork, PiTrash, PiUsers, PiX } from "react-icons/pi";
 import { confirmDialog, useUnsavedLinkGuard } from "@/components/admin/Dialogs";
 import { uploadAsset } from "@/lib/cms/upload";
 import { fieldVisible, type CmsDocumentType, type CmsField } from "@/lib/cms/types";
+import { estimateReadingMinutes, type PortableBlock } from "@/lib/article";
 import MediaPreview from "./MediaPreview";
 import Select from "@/components/admin/Select";
 
@@ -69,10 +70,10 @@ function setOrRemove(object: Value, name: string, value: Value) {
 function Shell({ field, id, children }: { field: CmsField; id: string; children: React.ReactNode }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-white/70">
+      <label htmlFor={id} className="block text-sm font-medium text-white/85">
         {field.title}{field.required && <span className="text-[#f0a08a]"> *</span>}
       </label>
-      {field.description && <p className="mt-1 text-xs leading-relaxed text-white/40">{field.description}</p>}
+      {field.description && <p className="mt-1 text-xs leading-relaxed text-white/65">{field.description}</p>}
       <div className="mt-2">{children}</div>
     </div>
   );
@@ -391,6 +392,125 @@ function Fields({ fields, value, onChange, document, prefix }: { fields: CmsFiel
   );
 }
 
+const hasContent = (value: Value) => (Array.isArray(value) ? value.length > 0 : value && typeof value === "object" ? Object.keys(value).some((name) => !name.startsWith("_")) : value !== undefined && value !== null && value !== "");
+
+/** The quiet side sections of a Market Insights article. Fields not listed here land in "More". */
+const POST_GROUPS: { title: string; fields: string[]; open?: boolean; hint?: string }[] = [
+  { title: "Cover photo", fields: ["coverImage"], open: true },
+  { title: "Topic", fields: ["category"], open: true },
+  { title: "Reader summary", fields: ["tldr", "keyTakeaways"], hint: "The box at the top of the article, for readers who skim." },
+  { title: "Sources and download", fields: ["furtherReading", "pdf"] },
+  { title: "Publishing", fields: ["publishedAt", "slug", "readingMinutes"] },
+];
+
+function SideSection({ title, status, open, children }: { title: string; status: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group border border-white/10 bg-[#171232]">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <PiCaretRight size={13} aria-hidden="true" className="text-white/60 transition-transform group-open:rotate-90" />
+          {title}
+        </span>
+        <span className="text-xs font-normal text-white/65">{status}</span>
+      </summary>
+      <div className="grid gap-5 border-t border-white/10 p-4">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Articles get a writing-first layout: the title, summary and article fill the page, and everything else (cover, topic,
+ * reader summary, sources, publishing and how it looks on Google) sits in collapsible side sections. The sections sit
+ * beside the article when the editor itself is wide enough, and below it otherwise (the Content menu can take room).
+ */
+function PostLayout({ schema, doc, onChange }: { schema: CmsDocumentType; doc: Value; onChange: (next: Value) => void }) {
+  const field = (name: string) => schema.fields.find((item) => item.name === name);
+  const set = (name: string, next: Value) => onChange(setOrRemove(doc, name, next));
+  const title = field("title");
+  const excerpt = field("excerpt");
+  const body = field("content");
+  const blocks: Value[] = Array.isArray(doc.content) ? doc.content : [];
+  const words = blocks.reduce((total, block) => total + (block._type === "block" ? blockText(block).trim().split(/\s+/).filter(Boolean).length : 0), 0);
+  const minutes = Number(doc.readingMinutes) || estimateReadingMinutes(blocks as PortableBlock[]);
+  const grouped = new Set(["title", "excerpt", "content", ...POST_GROUPS.flatMap((group) => group.fields)]);
+  const leftovers = schema.fields.filter((item) => !grouped.has(item.name) && fieldVisible(item, doc, doc));
+  const seoTitle = String(doc.title || "Article title");
+  const seoText = String(doc.excerpt || "The summary appears here in search results.");
+  const titleLength = String(doc.title ?? "").length;
+  const excerptLength = String(doc.excerpt ?? "").length;
+  return (
+    <div className="@container">
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 border border-white/10 bg-[#171232] p-5 sm:p-8">
+          {title && (
+            <textarea
+              id="cms-title"
+              aria-label="Title"
+              rows={1}
+              value={doc.title ?? ""}
+              maxLength={title.max}
+              onChange={(event) => set("title", event.target.value.replace(/\n/g, " "))}
+              placeholder="Title"
+              className="field-sizing-content w-full resize-none border-0 bg-transparent p-0 text-3xl font-semibold leading-tight tracking-tight text-[#f4f1ea] outline-none placeholder:text-white/40 sm:text-4xl"
+            />
+          )}
+          {excerpt && (
+            <textarea
+              id="cms-excerpt"
+              aria-label="Summary"
+              rows={1}
+              value={doc.excerpt ?? ""}
+              maxLength={excerpt.max}
+              onChange={(event) => set("excerpt", event.target.value)}
+              placeholder="A one or two sentence summary, shown on Market Insights and in search results"
+              className="field-sizing-content mt-4 w-full resize-none border-0 border-b border-white/10 bg-transparent p-0 pb-5 text-lg leading-relaxed text-white/80 outline-none placeholder:text-white/40"
+            />
+          )}
+          {body && (
+            <div className="mt-6">
+              <SingleField field={body} id="cms-content" value={doc.content} document={doc} onChange={(next) => set("content", next)} bare />
+              <p className="mt-3 text-xs text-white/65 tabular-nums">
+                {words.toLocaleString()} word{words === 1 ? "" : "s"} · about {minutes} min read{doc.readingMinutes ? " (set in Publishing)" : ""}
+              </p>
+            </div>
+          )}
+        </div>
+        <aside aria-label="Article settings" className="grid content-start gap-3 @4xl:sticky @4xl:top-4 @4xl:max-h-[calc(100dvh-6rem)] @4xl:overflow-y-auto">
+          {POST_GROUPS.map((group) => {
+            const fields = group.fields.map(field).filter((item): item is CmsField => Boolean(item) && fieldVisible(item!, doc, doc));
+            if (!fields.length) return null;
+            const filled = fields.filter((item) => hasContent(doc[item.name])).length;
+            return (
+              <SideSection key={group.title} title={group.title} open={group.open} status={filled ? `${filled} of ${fields.length} set` : "Empty"}>
+                {group.hint && <p className="-mb-2 text-xs text-white/65">{group.hint}</p>}
+                {fields.map((item) => (
+                  <SingleField key={item.name} field={item} id={`cms-${item.name}`} value={doc[item.name]} document={doc} onChange={(next) => set(item.name, next)} />
+                ))}
+              </SideSection>
+            );
+          })}
+          <SideSection title="Search appearance" status={titleLength > 60 || excerptLength > 160 ? "Too long" : "Preview"}>
+            <p className="-mb-2 text-xs text-white/65">Google usually shows the title and summary. Keep the title under 60 characters and the summary under 160.</p>
+            <div className="border border-white/10 bg-white p-3" aria-label="How it may look on Google">
+              <p className="truncate text-xs text-[#4d5156]">kaararealtygroup.com › market-insights › {doc.slug?.current || "…"}</p>
+              <p className="mt-0.5 line-clamp-2 text-[17px] leading-snug text-[#1a0dab]">{seoTitle}</p>
+              <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-[#4d5156]">{seoText}</p>
+            </div>
+            <p className="text-xs text-white/65 tabular-nums">
+              Title <span className={titleLength > 60 ? "text-[#f0a08a]" : ""}>{titleLength}/60</span> · Summary <span className={excerptLength > 160 ? "text-[#f0a08a]" : ""}>{excerptLength}/160</span>
+            </p>
+          </SideSection>
+          {leftovers.length > 0 && (
+            <SideSection title="More" status={`${leftovers.length} field${leftovers.length === 1 ? "" : "s"}`}>
+              <Fields fields={leftovers} value={doc} document={doc} prefix="cms" onChange={onChange} />
+            </SideSection>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 export default function CmsEditor({ schema, initial, rev, hasPublished, hasDraft, isNew, singleton, coEditor = false }: {
   schema: CmsDocumentType;
   initial: Value;
@@ -485,14 +605,30 @@ export default function CmsEditor({ schema, initial, rev, hasPublished, hasDraft
     }
   }
 
+  const isPost = schema.name === "post";
+  const width = isPost ? "max-w-6xl" : "max-w-3xl";
+  const update = (next: Value) => {
+    setDoc({ ...next, _id: id, _type: schema.name, ...(doc._rev ? { _rev: doc._rev } : {}) });
+    setDirty(true);
+    setMessage(null);
+  };
+
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={`mx-auto ${width}`}>
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#4f9d8f] lg:hidden">
         <PiArrowLeft size={13} aria-hidden="true" />
         Back
       </Link>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 break-words font-serif text-3xl">{String(doc.title ?? doc.name ?? schema.title)}</h1>
+        {isPost ? (
+          // The title box below is the visible heading of an article.
+          <div className="min-w-0">
+            <p className="text-sm text-white/65">Market Insights article</p>
+            <h1 className="sr-only">{String(doc.title || "New article")}</h1>
+          </div>
+        ) : (
+          <h1 className="min-w-0 break-words font-serif text-3xl">{String(doc.title ?? doc.name ?? schema.title)}</h1>
+        )}
         <span className={`border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] ${draft || dirty ? "border-[#d8c07a]/60 text-[#d8c07a]" : "border-[#4f9d8f]/60 text-[#7fd0c1]"}`}>
           {dirty ? "Unsaved" : draft ? (published ? "Draft changes" : "Draft") : published ? "Published" : "New"}
         </span>
@@ -527,14 +663,20 @@ export default function CmsEditor({ schema, initial, rev, hasPublished, hasDraft
       )}
       {coEditor && <p className="mt-3 border border-[#4f9d8f]/40 bg-[#2e7d6f]/15 p-3 text-xs text-white/75">You are co-editing this item. Save your changes as a draft, and the Kaara team will publish it.</p>}
       {view === "preview" && <div className="mt-5"><ArticlePreview doc={doc} /></div>}
-      <div className={`mt-5 grid gap-5 border border-white/10 bg-[#171232] p-4 sm:p-6 ${view === "preview" ? "hidden" : ""}`}>
-        <BodyEditorContext.Provider value={bodyEditor}>
-        <Fields fields={schema.fields} value={doc} document={doc} prefix="cms" onChange={(next) => { setDoc({ ...next, _id: id, _type: schema.name, ...(doc._rev ? { _rev: doc._rev } : {}) }); setDirty(true); setMessage(null); }} />
-        </BodyEditorContext.Provider>
-      </div>
+      <BodyEditorContext.Provider value={bodyEditor}>
+        {isPost ? (
+          <div className={`mt-5 ${view === "preview" ? "hidden" : ""}`}>
+            <PostLayout schema={schema} doc={doc} onChange={update} />
+          </div>
+        ) : (
+          <div className={`mt-5 grid gap-5 border border-white/10 bg-[#171232] p-4 sm:p-6 ${view === "preview" ? "hidden" : ""}`}>
+            <Fields fields={schema.fields} value={doc} document={doc} prefix="cms" onChange={update} />
+          </div>
+        )}
+      </BodyEditorContext.Provider>
       {sharing && <ShareDialog kind="content" itemId={`${schema.name}:${id}`} title={String(doc.title ?? doc.name ?? schema.title)} link={`${window.location.origin}/admin/content/${schema.name}/${encodeURIComponent(id)}`} onClose={() => setSharing(false)} />}
       <div className="sticky bottom-0 z-20 -mx-4 mt-5 border-t border-white/10 bg-[#100b28]/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
+        <div className={`mx-auto flex ${width} flex-wrap items-center gap-2`}>
           {message && <p role={message.ok ? "status" : "alert"} className={`w-full text-sm ${message.ok ? "text-[#7fd0c1]" : "text-[#f0a08a]"}`}>{message.text}</p>}
           {!coEditor && !singleton && created && <button type="button" disabled={Boolean(busy)} onClick={() => remove("delete")} className="press min-h-11 border border-[#f0a08a]/40 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0a08a] disabled:opacity-50">Delete</button>}
           {!coEditor && draft && published && <button type="button" disabled={Boolean(busy)} onClick={() => remove("discard")} className="press min-h-11 border border-white/20 px-3 text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-50">Discard</button>}
