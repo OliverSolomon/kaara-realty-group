@@ -17,7 +17,7 @@ export const NOTIFICATION_KINDS = {
   "media.added": { label: "New media", summary: "Another person adds photos or videos to the library.", permission: "library" },
   "shared.item": { label: "Shared with you", summary: "Someone shares a link, file or group with you.", permission: null },
   "form.response": { label: "Form responses", summary: "Someone answers a questionnaire or review form.", permission: null },
-  "seo.alert": { label: "Search crawl problems", summary: "The daily check finds something stopping Google or Bing reading the site.", permission: "content" },
+  "seo.alert": { label: "Search crawl problems", summary: "The daily check finds something stopping Google or Bing reading the site.", permission: "search" },
 } as const satisfies Record<string, { label: string; summary: string; permission: Permission | null }>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;

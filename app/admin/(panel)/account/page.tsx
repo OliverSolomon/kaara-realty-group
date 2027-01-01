@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PiCalendarCheck, PiShareNetwork, PiTray } from "react-icons/pi";
 import { requireAdmin } from "@/lib/auth/admin";
-import { PERMISSIONS, permissionsFor, roleLabel } from "@/lib/auth/roles";
+import { PERMISSIONS, levelFor, levelPermission, permissionLabel, permissionsFor, roleLabel, type LeveledModule } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
 import { bucketReady } from "@/lib/mediaServer";
 import { DEFAULT_CHANNELS, NOTIFICATION_KINDS, type NotificationPrefs } from "@/lib/notify";
@@ -84,7 +84,8 @@ export default async function AccountPage() {
         <ul className="mt-3 flex flex-wrap gap-1.5">
           {PERMISSIONS.map((permission) => {
             const on = granted.includes(permission.id);
-            return <li key={permission.id} className={`border px-2.5 py-1 text-xs ${on ? "border-[#4f9d8f]/60 text-[#7fd0c1]" : "border-white/10 text-white/30 line-through"}`}>{permission.label}</li>;
+            const level = permission.levels ? levelFor(granted, permission.id as LeveledModule) : null;
+            return <li key={permission.id} className={`border px-2.5 py-1 text-xs ${on ? "border-[#4f9d8f]/60 text-[#7fd0c1]" : "border-white/10 text-white/30 line-through"}`}>{level ? permissionLabel(levelPermission(permission.id as LeveledModule, level)) : permission.label}</li>;
           })}
         </ul>
       </section>

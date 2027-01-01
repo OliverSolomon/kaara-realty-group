@@ -1,4 +1,12 @@
-export type Permission = "leads" | "whatsapp" | "mail" | "posts" | "content" | "design" | "library" | "users";
+/**
+ * Most modules are on or off. Search and Google Ads have levels: the bare id is View, and `:edit` / `:manage` add more.
+ * A higher level includes the ones below it (see permissionsFor), so can(staff, "ads") is true for anyone at any level.
+ */
+export type Module = "leads" | "whatsapp" | "mail" | "posts" | "content" | "search" | "ads" | "design" | "library" | "users";
+export const LEVELED_MODULES = ["search", "ads"] as const;
+export type LeveledModule = (typeof LEVELED_MODULES)[number];
+export type Level = "view" | "edit" | "manage";
+export type Permission = Module | `${LeveledModule}:edit` | `${LeveledModule}:manage`;
 export type StaffRole = "super_admin" | "admin" | "sales" | "marketing" | "guest";
 
 export const ROLES: { id: StaffRole; label: string; summary: string; permissions: Permission[] }[] = [
@@ -6,13 +14,13 @@ export const ROLES: { id: StaffRole; label: string; summary: string; permissions
     id: "super_admin",
     label: "Super admin",
     summary: "Everything, including adding staff and changing roles.",
-    permissions: ["leads", "whatsapp", "mail", "posts", "content", "design", "library", "users"],
+    permissions: ["leads", "whatsapp", "mail", "posts", "content", "search:manage", "ads:manage", "design", "library", "users"],
   },
   {
     id: "admin",
     label: "Admin",
     summary: "Every module, but cannot manage staff.",
-    permissions: ["leads", "whatsapp", "mail", "posts", "content", "design", "library"],
+    permissions: ["leads", "whatsapp", "mail", "posts", "content", "search:manage", "ads:manage", "design", "library"],
   },
   {
     id: "sales",
@@ -23,8 +31,8 @@ export const ROLES: { id: StaffRole; label: string; summary: string; permissions
   {
     id: "marketing",
     label: "Marketing",
-    summary: "Posts, content, design and the library.",
-    permissions: ["posts", "content", "design", "library"],
+    summary: "Posts, content, design and the library. Search and Google Ads at Edit: new ads start paused, spend needs an admin.",
+    permissions: ["posts", "content", "search:edit", "ads:edit", "design", "library"],
   },
   {
     id: "guest",
@@ -37,26 +45,85 @@ export const ROLES: { id: StaffRole; label: string; summary: string; permissions
 export const isStaffRole = (value: unknown): value is StaffRole => ROLES.some((role) => role.id === value);
 export const roleLabel = (role: StaffRole) => ROLES.find((item) => item.id === role)?.label ?? role;
 
-export const PERMISSIONS: { id: Permission; label: string; summary: string }[] = [
+export const PERMISSIONS: { id: Module; label: string; summary: string; levels?: Record<Level, string> }[] = [
   { id: "leads", label: "Leads", summary: "The lead inbox, lead details and notes." },
   { id: "whatsapp", label: "WhatsApp", summary: "WhatsApp conversations and click tracking." },
   { id: "mail", label: "Mail", summary: "The shared mailboxes." },
   { id: "posts", label: "Posts", summary: "Social posts and scheduling." },
   { id: "content", label: "Content", summary: "Website pages, listings and articles." },
+  {
+    id: "search",
+    label: "Search",
+    summary: "Google Search Console and Analytics reports, indexing and the daily crawl check.",
+    levels: {
+      view: "See the reports and crawl checks.",
+      edit: "Also resubmit sitemaps, inspect pages in Google, send pages to Bing and run the crawl check.",
+      manage: "Also connect Search Console and Analytics, and change the Google account used.",
+    },
+  },
+  {
+    id: "ads",
+    label: "Google Ads",
+    summary: "Campaigns, ads, keywords, budgets and their results.",
+    levels: {
+      view: "See campaigns and results.",
+      edit: "Also add keywords and exclusions, and create ads and campaigns (always paused).",
+      manage: "Also turn things on or off, change budgets and bids, launch campaigns and connect the Ads account.",
+    },
+  },
   { id: "design", label: "Design", summary: "The design studio." },
   { id: "library", label: "Library", summary: "Photos and videos." },
   { id: "users", label: "Team", summary: "Adding staff, roles and groups." },
 ];
 
-export const isPermission = (value: unknown): value is Permission => PERMISSIONS.some((item) => item.id === value);
+export const LEVELS: { id: Level; label: string }[] = [
+  { id: "view", label: "View" },
+  { id: "edit", label: "Edit" },
+  { id: "manage", label: "Manage" },
+];
+
+const isLeveled = (value: unknown): value is LeveledModule => LEVELED_MODULES.includes(value as LeveledModule);
+
+/** The permission id for a module at a level: "search" is View, "search:edit" and "search:manage" the others. */
+export const levelPermission = (module: LeveledModule, level: Level): Permission => (level === "view" ? module : `${module}:${level}`);
+
+export const isPermission = (value: unknown): value is Permission => {
+  if (PERMISSIONS.some((item) => item.id === value)) return true;
+  if (typeof value !== "string") return false;
+  const [module, level] = value.split(":");
+  return isLeveled(module) && (level === "edit" || level === "manage");
+};
+
+/** "Search · Edit" for a leveled permission, the module's label otherwise. */
+export function permissionLabel(id: Permission) {
+  const [module, level = "view"] = id.split(":");
+  const label = PERMISSIONS.find((item) => item.id === module)?.label ?? module;
+  return isLeveled(module) ? `${label} · ${LEVELS.find((item) => item.id === level)?.label ?? level}` : label;
+}
 
 /** Who is asking: a bare role, or a signed-in person whose group may override the role. */
 export type Subject = StaffRole | { role: StaffRole; permissions?: Permission[] | null };
 
+/** Everything granted, with each leveled module's lower levels filled in ("ads:manage" also gives "ads:edit" and "ads"). */
 export function permissionsFor(subject: Subject): Permission[] {
-  if (typeof subject !== "string" && subject.permissions) return subject.permissions;
   const role = typeof subject === "string" ? subject : subject.role;
-  return ROLES.find((item) => item.id === role)?.permissions ?? [];
+  const granted = typeof subject !== "string" && subject.permissions ? subject.permissions : ROLES.find((item) => item.id === role)?.permissions ?? [];
+  const all = new Set<Permission>(granted);
+  for (const permission of granted) {
+    const [module, level] = permission.split(":");
+    if (!isLeveled(module) || !level) continue;
+    all.add(module);
+    if (level === "manage") all.add(`${module}:edit`);
+  }
+  return [...all];
+}
+
+/** The highest level someone has on a leveled module, or null. */
+export function levelFor(subject: Subject | Permission[], module: LeveledModule): Level | null {
+  const granted = Array.isArray(subject) ? subject : permissionsFor(subject);
+  if (granted.includes(`${module}:manage`)) return "manage";
+  if (granted.includes(`${module}:edit`)) return "edit";
+  return granted.includes(module) ? "view" : null;
 }
 
 export function can(subject: Subject, needed: Permission | Permission[]) {
