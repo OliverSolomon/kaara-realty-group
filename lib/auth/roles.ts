@@ -1,5 +1,5 @@
 /**
- * Most modules are on or off. Search and Google Ads have levels: the bare id is View, and `:edit` / `:manage` add more.
+ * Most modules are on or off. SEO & Indexing (search) and Google Ads have levels: the bare id is View, and `:edit` / `:manage` add more.
  * A higher level includes the ones below it (see permissionsFor), so can(staff, "ads") is true for anyone at any level.
  */
 export type Module = "leads" | "whatsapp" | "mail" | "posts" | "content" | "search" | "ads" | "design" | "library" | "users";
@@ -47,13 +47,13 @@ export const roleLabel = (role: StaffRole) => ROLES.find((item) => item.id === r
 
 export const PERMISSIONS: { id: Module; label: string; summary: string; levels?: Record<Level, string> }[] = [
   { id: "leads", label: "Leads", summary: "The lead inbox, lead details and notes." },
-  { id: "whatsapp", label: "WhatsApp", summary: "WhatsApp conversations and click tracking." },
+  { id: "whatsapp", label: "WhatsApp Leads", summary: "WhatsApp conversations and click tracking." },
   { id: "mail", label: "Mail", summary: "The shared mailboxes." },
   { id: "posts", label: "Posts", summary: "Social posts and scheduling." },
   { id: "content", label: "Content", summary: "Website pages, listings and articles." },
   {
     id: "search",
-    label: "Search",
+    label: "SEO & Indexing",
     summary: "Google Search Console and Analytics reports, indexing and the daily crawl check.",
     levels: {
       view: "See the reports and crawl checks.",
@@ -94,7 +94,7 @@ export const isPermission = (value: unknown): value is Permission => {
   return isLeveled(module) && (level === "edit" || level === "manage");
 };
 
-/** "Search · Edit" for a leveled permission, the module's label otherwise. */
+/** "SEO & Indexing · Edit" for a leveled permission, the module's label otherwise. */
 export function permissionLabel(id: Permission) {
   const [module, level = "view"] = id.split(":");
   const label = PERMISSIONS.find((item) => item.id === module)?.label ?? module;

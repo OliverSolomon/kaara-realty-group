@@ -5,6 +5,8 @@ import { addClickTag, createLeadFromClick, removeClickTag, setClickArchived } fr
 import { listClicks, listClickTags } from "@/lib/admin";
 import { formatDate, sourceLabel } from "../format";
 
+export const metadata = { title: "WhatsApp Leads" };
+
 const FIELD =
   "min-h-11 min-w-0 border border-white/15 bg-transparent px-3 text-sm outline-none placeholder:text-white/35 focus:border-[#4f9d8f]";
 const SUGGESTED = ["Follow up", "Hot", "Booked", "Not interested", "Spam"];
@@ -36,7 +38,7 @@ export default async function WhatsAppClicksPage({
 
   return (
     <>
-      <h1 className="font-serif text-3xl">WhatsApp clicks</h1>
+      <h1 className="font-serif text-3xl">WhatsApp Leads</h1>
       <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-white/60">
         A click does not prove a message was sent. When a chat arrives with a reference, enter the
         number here to turn it into a lead with its listing and source.
