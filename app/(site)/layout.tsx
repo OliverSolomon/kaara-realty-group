@@ -37,10 +37,20 @@ const montserrat = Montserrat({
   subsets: ["latin"],
 });
 
+/**
+ * Search Console ownership: GOOGLE_SITE_VERIFICATION holds one or more tokens, comma-separated, each rendered as
+ * <meta name="google-site-verification">. Empty or unset renders nothing. Read at build time, so a change needs a redeploy.
+ */
+const googleVerification = (process.env.GOOGLE_SITE_VERIFICATION || "")
+  .split(",")
+  .map((token) => token.trim())
+  .filter(Boolean);
+
 export const metadata: Metadata = {
   title: "Kaara Realty Group | Luxury Real Estate & Homes for Sale",
   description: "Kaara Realty Group is the premier luxury real estate brokerage in Kenya, specializing in vertical luxury and exclusive estates.",
   metadataBase: new URL(SITE_URL),
+  ...(googleVerification.length ? { verification: { google: googleVerification.length === 1 ? googleVerification[0] : googleVerification } } : {}),
   keywords: DEFAULT_KEYWORDS,
   alternates: {
     canonical: '/',
