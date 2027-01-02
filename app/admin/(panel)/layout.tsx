@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
-import { INTEGRATIONS_VISIBLE_TO, can, homeFor, permissionsFor, roleLabel, type Permission } from "@/lib/auth/roles";
+import { can, homeFor, permissionsFor, roleLabel } from "@/lib/auth/roles";
 import { getPool } from "@/lib/db";
 import { DEFAULT_CHANNELS, NOTIFICATION_KINDS, type NotificationPrefs } from "@/lib/notify";
 import { Avatar } from "@/components/admin/Avatars";
@@ -13,6 +13,7 @@ import PwaClient from "@/components/admin/PwaClient";
 import Toasts from "@/components/admin/Toasts";
 import WelcomeFlow from "@/components/admin/WelcomeFlow";
 import AdminNav, { type NavItem } from "./AdminNav";
+import { NAV } from "./nav";
 import SignOutButton from "./SignOutButton";
 
 // Private, per-request data. None of it may be prerendered or cached.
@@ -20,25 +21,6 @@ export const dynamic = "force-dynamic";
 
 // The install manifest is linked only on signed-in pages, so visitors and the login page are never offered an install.
 export const metadata: Metadata = { manifest: "/admin.webmanifest" };
-
-const NAV: (NavItem & { permission?: Permission | Permission[] })[] = [
-  { href: "/admin", label: "Leads", icon: "leads", permission: "leads" },
-  { href: "/admin/whatsapp", label: "WhatsApp", icon: "whatsapp", permission: "whatsapp" },
-  { href: "/admin/tasks", label: "To-dos", icon: "tasks" },
-  { href: "/admin/shared", label: "Shared", icon: "shared" },
-  { href: "/admin/forms", label: "Forms", icon: "forms", permission: "leads" },
-  { href: "/admin/posts", label: "Posts", icon: "posts", permission: "posts" },
-  { href: "/admin/mail", label: "Mail", icon: "mail", permission: "mail" },
-  { href: "/admin/content", label: "Content", icon: "content", permission: "content" },
-  { href: "/admin/search", label: "Search", icon: "search", permission: "search" },
-  { href: "/admin/ads", label: "Google Ads", icon: "ads", permission: "ads" },
-  { href: "/admin/design", label: "Design", icon: "design", permission: "design" },
-  { href: "/admin/library", label: "Library", icon: "library", permission: "library" },
-  { href: "/admin/team", label: "Team", icon: "team", permission: "users" },
-  // The Google connection, WhatsApp and email keys, mailboxes and the rest; /admin/google opens from here.
-  { href: "/admin/integrations", label: "Integrations", icon: "integrations", permission: INTEGRATIONS_VISIBLE_TO },
-  { href: "/admin/account", label: "Account", icon: "account" },
-];
 
 async function counts(email: string) {
   try {
@@ -73,10 +55,11 @@ export default async function AdminPanelLayout({ children }: { children: React.R
   const [badge, me] = await Promise.all([counts(staff.email), profile(staff.email)]);
   const person = { email: staff.email, name: me?.display_name || staff.name, avatarUrl: me?.avatar_url };
   const allowed = NAV.filter((item) => !item.permission || can(staff, item.permission));
-  const items = allowed.map((item) => ({
+  const items: NavItem[] = allowed.map((item) => ({
     href: item.href,
     label: item.label,
     icon: item.icon,
+    group: item.group,
     badge: item.href === "/admin/tasks" ? badge.todos : item.href === "/admin/shared" ? badge.shared : undefined,
   }));
   const home = homeFor(staff);
@@ -109,7 +92,7 @@ export default async function AdminPanelLayout({ children }: { children: React.R
             </Link>
           </div>
         </div>
-        <div className="hidden min-h-0 lg:block lg:flex-1 lg:overflow-y-auto">
+        <div className="sidebar-scroll hidden min-h-0 lg:block lg:flex-1 lg:overflow-y-auto">
           <AdminNav items={items} />
         </div>
         <div className="hidden items-center gap-3 border-t border-white/10 px-5 py-4 lg:flex">
