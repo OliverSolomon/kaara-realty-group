@@ -58,7 +58,7 @@ export const PERMISSIONS: { id: Module; label: string; summary: string; levels?:
     levels: {
       view: "See the reports and crawl checks.",
       edit: "Also resubmit sitemaps, inspect pages in Google, send pages to Bing and run the crawl check.",
-      manage: "Also connect Search Console and Analytics, and change the Google account used.",
+      manage: "Also connect Search Console and Analytics, and replace the service account key.",
     },
   },
   {

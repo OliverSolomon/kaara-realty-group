@@ -1,29 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { PiArrowLeft, PiArrowsClockwise, PiCheckCircle, PiGoogleLogo, PiPlugs, PiUploadSimple, PiWarningCircle } from "react-icons/pi";
-import { confirmDialog } from "@/components/admin/Dialogs";
+import { useState } from "react";
+import { toast } from "sonner";
+import { PiArrowLeft, PiArrowsClockwise, PiCheckCircle, PiCopy, PiUploadSimple, PiWarningCircle } from "react-icons/pi";
 import Select from "@/components/admin/Select";
 import type { GoogleStatus } from "@/lib/google/settings";
-import { Card, DANGER, FIELD, LABEL, Notice, PageHead, Pill, PRIMARY, SECONDARY, api } from "@/components/admin/google/ui";
+import { Card, FIELD, LABEL, Notice, PageHead, Pill, PRIMARY, SECONDARY, api } from "@/components/admin/google/ui";
 
 type Check = { ok: boolean; detail: string };
 type TestResult = { account: Check; searchConsole: Check; analytics: Check; ads: Check; sites: string[]; customers: string[] };
 
-const ERRORS: Record<string, string> = {
-  access: "You need Manage on Search or Google Ads to connect Google.",
-  client: "Add the Google sign-in app's client ID and secret first (step 1).",
-  state: "The sign-in took too long or came from another browser. Try again.",
-  denied: "Google sign-in was cancelled.",
-  code: "Google did not complete the sign-in. Try again.",
-};
-
-export default function GoogleApp({ initial, canManage, redirectUri, message }: { initial: GoogleStatus; canManage: { search: boolean; ads: boolean }; redirectUri: string; message: { connected?: string; error?: string } }) {
+export default function GoogleApp({ initial, canManage }: { initial: GoogleStatus; canManage: { search: boolean; ads: boolean } }) {
   const [status, setStatus] = useState(initial);
   const [form, setForm] = useState({
-    oauthClientId: initial.oauthClientId ?? "",
-    oauthClientSecret: "",
     searchConsoleSite: initial.searchConsoleSite ?? "",
     ga4PropertyId: initial.ga4PropertyId ?? "",
     adsDeveloperToken: "",
@@ -32,15 +22,9 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
     adsApiVersion: initial.adsApiVersion,
   });
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(
-    message.connected ? { tone: "ok", text: `Connected as ${message.connected}.` } : message.error ? { tone: "error", text: ERRORS[message.error] ?? message.error } : null,
-  );
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [test, setTest] = useState<TestResult | null>(null);
   const manageAny = canManage.search || canManage.ads;
-
-  useEffect(() => {
-    if (message.connected || message.error) window.history.replaceState(null, "", "/admin/google");
-  }, [message]);
 
   const save = async (fields: Record<string, unknown>, label: string) => {
     setBusy(label);
@@ -48,7 +32,7 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
     try {
       const data = await api<{ status: GoogleStatus }>("/api/admin/google", { method: "PUT", json: fields });
       setStatus(data.status);
-      setForm((f) => ({ ...f, oauthClientSecret: "", adsDeveloperToken: "" }));
+      setForm((f) => ({ ...f, adsDeveloperToken: "" }));
       setNotice({ tone: "ok", text: "Saved." });
     } catch (error) {
       setNotice({ tone: "error", text: (error as Error).message });
@@ -68,23 +52,9 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
     }
   };
 
-  const disconnect = async () => {
-    if (!(await confirmDialog({ title: `Disconnect ${status.oauthAccountEmail}?`, body: "Search and Google Ads stop updating until another account is connected. Google is told to withdraw this account’s permission.", confirmLabel: "Disconnect", danger: true }))) return;
-    setBusy("disconnect");
-    try {
-      const data = await api<{ status: GoogleStatus }>("/api/admin/google", { method: "DELETE" });
-      setStatus(data.status);
-      setNotice({ tone: "ok", text: "Disconnected. Sign in with another Google account to continue." });
-    } catch (error) {
-      setNotice({ tone: "error", text: (error as Error).message });
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const uploadKey = async (file: File | undefined) => {
     if (!file) return;
-    await save({ serviceAccountKey: await file.text(), authMode: "service_account" }, "key");
+    await save({ serviceAccountKey: await file.text() }, "key");
   };
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -97,7 +67,7 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
       </Link>
       <PageHead
         title="Google"
-        lead="One connection for Search Console, Analytics and Google Ads. Change the Google account here at any time; nothing needs to be set anywhere else."
+        lead="One connection for Search Console, Analytics and Google Ads, through a Google Cloud service account. Nothing needs to be set anywhere else."
         actions={
           <button type="button" className={SECONDARY} onClick={() => void runTest()} disabled={busy === "test"}>
             <PiArrowsClockwise size={15} aria-hidden="true" /> {busy === "test" ? "Testing" : "Test connection"}
@@ -112,7 +82,7 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
           <ul className="grid gap-2 text-sm">
             {(
               [
-                ["Google account", test.account],
+                ["Service account", test.account],
                 ["Search Console", test.searchConsole],
                 ["Analytics", test.analytics],
                 ["Google Ads", test.ads],
@@ -129,90 +99,48 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
         </Card>
       )}
 
-      {/* 1. The Google account */}
-      <Card title="1 · Google account" aside={status.ready.account ? <Pill tone="good">Connected</Pill> : <Pill tone="warn">Not connected</Pill>}>
-        <div className="flex border border-white/15" role="radiogroup" aria-label="How to connect">
-          {(
-            [
-              ["oauth", "Sign in with Google"],
-              ["service_account", "Service account key"],
-            ] as const
-          ).map(([mode, label]) => (
-            <button key={mode} type="button" role="radio" aria-checked={status.authMode === mode} disabled={!manageAny || busy !== null} onClick={() => status.authMode !== mode && void save({ authMode: mode }, "mode")} className={`min-h-11 flex-1 text-xs ${status.authMode === mode ? "bg-[#2e7d6f] text-white" : "text-white/60"}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {status.authMode === "oauth" ? (
-          <div className="mt-4 grid gap-4">
-            {status.oauthAccountEmail ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 border border-white/10 bg-white/[0.03] p-3">
-                <div className="min-w-0 text-sm">
-                  <p className="truncate font-semibold">{status.oauthAccountEmail}</p>
-                  <p className="text-xs text-white/50">
-                    Connected{status.oauthConnectedBy ? ` by ${status.oauthConnectedBy}` : ""}
-                    {status.oauthConnectedAt ? ` on ${new Date(status.oauthConnectedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}
-                  </p>
-                </div>
-                {manageAny && (
-                  <div className="flex gap-2">
-                    <a href="/api/admin/google/oauth/start" className={SECONDARY}>
-                      <PiGoogleLogo size={15} aria-hidden="true" /> Switch account
-                    </a>
-                    <button type="button" className={DANGER} onClick={() => void disconnect()} disabled={busy !== null}>
-                      <PiPlugs size={15} aria-hidden="true" /> Disconnect
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              manageAny && (
-                <a href={status.oauthClientId && status.oauthClientSecretSet ? "/api/admin/google/oauth/start" : undefined} aria-disabled={!(status.oauthClientId && status.oauthClientSecretSet)} className={`${PRIMARY} ${status.oauthClientId && status.oauthClientSecretSet ? "" : "pointer-events-none opacity-40"}`}>
-                  <PiGoogleLogo size={16} aria-hidden="true" /> Sign in with Google
-                </a>
-              )
-            )}
-            <details className="border border-white/10 p-3" open={!status.oauthClientSecretSet}>
-              <summary className="cursor-pointer text-sm font-semibold">Google sign-in app (OAuth client){status.oauthClientFromEnv ? " · from environment" : ""}</summary>
-              <p className="mt-2 text-xs leading-relaxed text-white/60">
-                Also used by Mail to connect Gmail inboxes. In Google Cloud Console → APIs &amp; Services → Credentials, create an OAuth client of type “Web application” (or reuse the one Mail already has) and add both redirect URIs:
-              </p>
-              <code className="mt-2 block break-all border border-white/10 bg-white/[0.03] p-2 text-xs">{redirectUri}</code>
-              <code className="mt-1 block break-all border border-white/10 bg-white/[0.03] p-2 text-xs">{redirectUri.replace("/api/admin/google/oauth/callback", "/api/admin/mail/oauth/google/callback")}</code>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1">
-                  <span className={LABEL}>Client ID</span>
-                  <input className={FIELD} value={form.oauthClientId} onChange={set("oauthClientId")} disabled={!manageAny} placeholder="…apps.googleusercontent.com" autoComplete="off" />
-                </label>
-                <label className="grid gap-1">
-                  <span className={LABEL}>Client secret {status.oauthClientSecretSet && <Pill>Saved</Pill>}</span>
-                  <input className={FIELD} type="password" value={form.oauthClientSecret} onChange={set("oauthClientSecret")} disabled={!manageAny} placeholder={status.oauthClientSecretSet ? "Leave empty to keep" : "GOCSPX-…"} autoComplete="new-password" />
-                </label>
-              </div>
-              {manageAny && (
-                <button type="button" className={`${PRIMARY} mt-3`} disabled={busy !== null} onClick={() => void save({ oauthClientId: form.oauthClientId, ...(form.oauthClientSecret ? { oauthClientSecret: form.oauthClientSecret } : {}) }, "client")}>
-                  {busy === "client" ? "Saving" : "Save sign-in app"}
+      {/* 1. The service account */}
+      <Card title="1 · Service account" aside={status.ready.account ? <Pill tone="good">Connected</Pill> : <Pill tone="warn">Not connected</Pill>}>
+        {status.serviceAccountEmail ? (
+          <div className="grid gap-4">
+            <div>
+              <p className={LABEL}>The workspace connects to Google as</p>
+              <div className="mt-1.5 flex min-w-0 items-center gap-2">
+                <code className="min-w-0 flex-1 break-all border border-white/10 bg-white/[0.03] px-3 py-2 text-sm">{status.serviceAccountEmail}</code>
+                <button
+                  type="button"
+                  aria-label="Copy the service account email"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"
+                  onClick={() => void navigator.clipboard.writeText(status.serviceAccountEmail!).then(() => toast.success("Email copied"), () => toast.error("Copy is blocked here"))}
+                >
+                  <PiCopy size={16} />
                 </button>
-              )}
-            </details>
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-semibold">Give it access, once</p>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-white/75">
+                <li>
+                  <strong className="font-semibold">Search Console:</strong> open search.google.com/search-console, choose the kaararealtygroup.com property, then Settings → Users and permissions → Add user. Paste the email above and choose <em>Full</em>.
+                </li>
+                <li>
+                  <strong className="font-semibold">Analytics:</strong> open analytics.google.com, then Admin → Property access management → + → Add users. Paste the email above, choose the <em>Viewer</em> role, and untick “Notify new users by email”.
+                </li>
+                <li>
+                  <strong className="font-semibold">Google Ads</strong> (when you use it): Admin → Access and security → + , paste the email and choose <em>Standard</em>.
+                </li>
+                <li>Press <em>Test connection</em> above to check.</li>
+              </ol>
+            </div>
           </div>
         ) : (
-          <div className="mt-4 grid gap-3">
-            {status.serviceAccountEmail ? (
-              <Notice tone="ok">
-                Using <strong className="break-all">{status.serviceAccountEmail}</strong>. Add this email as a user in Search Console (Full), in Analytics (Viewer) and in Google Ads (Standard) so it can read and manage them.
-              </Notice>
-            ) : (
-              <p className="text-sm text-white/60">Upload the JSON key of a Google Cloud service account. Then add its email as a user in Search Console, Analytics and Google Ads.</p>
-            )}
-            {manageAny && (
-              <label className={`${SECONDARY} cursor-pointer justify-self-start`}>
-                <PiUploadSimple size={15} aria-hidden="true" /> {status.serviceAccountEmail ? "Replace key" : "Upload key file"}
-                <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void uploadKey(e.target.files?.[0])} />
-              </label>
-            )}
-          </div>
+          <p className="text-sm text-white/60">Upload the JSON key of a Google Cloud service account (Google Cloud Console → IAM &amp; Admin → Service accounts → Keys → Add key → JSON). Its email then appears here with the steps to give it access.</p>
+        )}
+        {manageAny && (
+          <label className={`${SECONDARY} mt-4 cursor-pointer justify-self-start`}>
+            <PiUploadSimple size={15} aria-hidden="true" /> {busy === "key" ? "Uploading" : status.serviceAccountEmail ? "Replace key" : "Upload key file"}
+            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void uploadKey(e.target.files?.[0])} />
+          </label>
         )}
       </Card>
 
@@ -282,9 +210,7 @@ export default function GoogleApp({ initial, canManage, redirectUri, message }: 
       <Card title="Setting it up for the first time">
         <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-white/75">
           <li>In Google Cloud Console, create a project and enable the Google Search Console API, Google Analytics Data API and Google Ads API.</li>
-          <li>
-            Either create an OAuth client (Web application, redirect URI above), save it in step 1, and press <em>Sign in with Google</em> with the account that owns Search Console, Analytics and Ads. Or create a service account, upload its key, and add its email as a user in each of the three.
-          </li>
+          <li>Create a service account in that project, add a JSON key, upload it in step 1, and give its email access as step 1 describes.</li>
           <li>In Google Cloud Console → Google Ads API, apply for Basic access to get the developer token (reviewed within minutes after brand verification). Paste it in step 3.</li>
           <li>Press <em>Test connection</em>, then choose the Search Console property and the Ads account from the lists it finds.</li>
         </ol>

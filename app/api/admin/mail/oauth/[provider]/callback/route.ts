@@ -4,12 +4,11 @@ import { adminFromRequest, audit } from "@/lib/auth/admin";
 import { encryptSecret } from "@/lib/crypto";
 import { getPool } from "@/lib/db";
 import { testConnection } from "@/lib/mail/client";
-import { emailFromIdToken, exchangeCode, isProvider, loadOAuthClients, oauthServers, readState } from "@/lib/mail/oauth";
+import { emailFromIdToken, exchangeCode, isProvider, oauthServers, readState } from "@/lib/mail/oauth";
 
 export const maxDuration = 45;
 
 export async function GET(request: Request, { params }: { params: Promise<{ provider: string }> }) {
-  await loadOAuthClients();
   const { provider } = await params;
   const url = new URL(request.url);
   const done = (query: string) => {

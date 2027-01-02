@@ -10,9 +10,9 @@ const BUTTON =
   "press mt-5 min-h-12 w-full border border-[#4f9d8f] bg-[#2e7d6f] text-[10px] font-bold uppercase tracking-[0.22em] text-[#f4faf8] hover:bg-[#256257] disabled:opacity-60";
 const LINK = "mt-4 min-h-11 w-full text-xs text-white/55 underline underline-offset-4 disabled:opacity-60";
 
-export default function LoginForm({ denied }: { denied: boolean }) {
+export default function LoginForm({ denied, initialEmail = "", passwordSet = false }: { denied: boolean; initialEmail?: string; passwordSet?: boolean }) {
   const [step, setStep] = useState<"password" | "code">("password");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -77,6 +77,11 @@ export default function LoginForm({ denied }: { denied: boolean }) {
 
   return (
     <>
+      {passwordSet && !error && (
+        <p role="status" className="mt-5 border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 p-3 text-sm">
+          Password set, sign in.
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-5 border border-[#f0a08a]/40 bg-[#f0a08a]/10 p-3 text-sm text-[#f0a08a]">
           {error}
@@ -100,6 +105,7 @@ export default function LoginForm({ denied }: { denied: boolean }) {
             type="password"
             required
             autoComplete="current-password"
+            autoFocus={passwordSet}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className={FIELD}

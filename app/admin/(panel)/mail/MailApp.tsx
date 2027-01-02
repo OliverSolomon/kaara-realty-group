@@ -37,7 +37,7 @@ import Sheet from "@/components/admin/Sheet";
 const ADD_MAILBOX = "__add_mailbox";
 
 interface Account { id: string; label: string; email: string; auth_type?: string }
-interface Providers { google: boolean; microsoft: boolean }
+interface Providers { microsoft: boolean }
 const OAUTH_ERRORS: Record<string, string> = {
   provider: "That sign-in option is not set up yet.",
   state: "The sign-in expired. Please try again.",
@@ -120,7 +120,7 @@ export default function MailApp() {
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [providers, setProviders] = useState<Providers>({ google: false, microsoft: false });
+  const [providers, setProviders] = useState<Providers>({ microsoft: false });
   const [accountId, setAccountId] = useState("");
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [mailbox, setMailbox] = useState("INBOX");
@@ -171,7 +171,7 @@ export default function MailApp() {
         setAccounts(data.accounts);
         setSettings(data.settings);
         setSnippets(data.snippets);
-        // Back from "Continue with Google/Microsoft": open the mailbox that was just connected.
+        // Back from "Continue with Microsoft": open the mailbox that was just connected.
         const connected = returned.get("mailConnected")?.toLowerCase();
         setAccountId(data.accounts.find((item) => item.email.toLowerCase() === connected)?.id ?? data.accounts[0]?.id ?? "");
       })
@@ -711,7 +711,7 @@ function Composer({ initial, fromEmail, snippets, onClose, onSend }: {
   );
 }
 
-interface MailDetection { provider: string | null; oauth: "google" | "microsoft" | null; help: string | null }
+interface MailDetection { provider: string | null; oauth: "microsoft" | null; help: string | null }
 
 function AccountForm({ onAdded }: { providers: Providers; onAdded: (account: Account) => void }) {
   const [busy, setBusy] = useState(false);
@@ -754,7 +754,7 @@ function AccountForm({ onAdded }: { providers: Providers; onAdded: (account: Acc
     }
   }
 
-  const oauthName = current?.oauth === "google" ? "Google" : "Microsoft";
+  const oauthName = "Microsoft";
   const oauthHref = current?.oauth ? `/api/admin/mail/oauth/${current.oauth}/start?${new URLSearchParams({ email: clean, ...(sender.trim() ? { name: sender.trim() } : {}) })}` : "";
 
   return (

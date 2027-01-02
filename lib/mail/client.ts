@@ -107,11 +107,12 @@ export function explain(error: unknown) {
 export async function credentialFor(account: MailAccount): Promise<Credential> {
   const secret = decryptSecret(account.password_enc);
   if (account.auth_type === "password") return { pass: secret };
+  // Google sign-in for mailboxes was removed; none were connected with it. Such a mailbox reconnects with an app password.
+  if (account.auth_type === "google") throw new Error(`Google sign-in for ${account.email} is no longer supported. Connect this mailbox again with an app password.`);
   try {
     return { accessToken: await accessTokenFromRefresh(account.auth_type, secret) };
   } catch {
-    const name = account.auth_type === "google" ? "Google" : "Microsoft";
-    throw new Error(`The ${name} sign-in for ${account.email} has expired. Connect this mailbox again.`);
+    throw new Error(`The Microsoft sign-in for ${account.email} has expired. Connect this mailbox again.`);
   }
 }
 

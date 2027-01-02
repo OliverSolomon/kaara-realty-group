@@ -4,7 +4,7 @@ import { adminFromRequest, audit } from "@/lib/auth/admin";
 import { encryptSecret } from "@/lib/crypto";
 import { getPool } from "@/lib/db";
 import { connectDetected, describeMail } from "@/lib/mail/detect";
-import { loadOAuthClients, oauthConfigured } from "@/lib/mail/oauth";
+import { oauthConfigured } from "@/lib/mail/oauth";
 import {
   assertPublicHost,
   cachedFolders,
@@ -248,7 +248,6 @@ async function send(account: MailAccount, body: Body, actor: string) {
 }
 
 export async function GET(request: Request) {
-  await loadOAuthClients();
   const admin = await adminFromRequest(request, "mail");
   if (!admin) return bad("Unauthorized", 401);
   const params = new URL(request.url).searchParams;
@@ -285,7 +284,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  await loadOAuthClients();
   const admin = await adminFromRequest(request, "mail");
   if (!admin) return bad("Unauthorized", 401);
   try {
@@ -300,7 +298,7 @@ export async function POST(request: Request) {
         ]);
         return ok({
           me: admin.email,
-          providers: { google: oauthConfigured("google"), microsoft: oauthConfigured("microsoft") },
+          providers: { microsoft: oauthConfigured("microsoft") },
           accounts: accounts.rows,
           settings: settings.rows[0] ?? { signature_html: "", undo_seconds: 10 },
           snippets: snippets.rows,

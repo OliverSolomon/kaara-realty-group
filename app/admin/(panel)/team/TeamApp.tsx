@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { PiCopy, PiKey, PiLockSimple, PiMagnifyingGlass, PiPencilSimple, PiPlus, PiShieldCheck, PiTrash, PiUsersFour } from "react-icons/pi";
+import { PiCopy, PiEnvelopeSimple, PiKey, PiLinkSimple, PiLockSimple, PiMagnifyingGlass, PiPencilSimple, PiPlus, PiShieldCheck, PiTrash, PiUserPlus, PiUsersFour, PiWhatsappLogo } from "react-icons/pi";
 import { Avatar } from "@/components/admin/Avatars";
 import { confirmDialog } from "@/components/admin/Dialogs";
 import Select from "@/components/admin/Select";
 import PasswordField from "@/components/admin/PasswordField";
 import Sheet from "@/components/admin/Sheet";
-import { addStaff, changeStaffRole, deleteGroup, removeStaff, saveGroup, setStaffActive, setStaffGroup, setStaffPassword, syncTeamLogins } from "@/app/admin/team-actions";
+import { addStaff, changeStaffRole, declineAccessRequest, deleteGroup, removeStaff, saveGroup, sendPasswordLink, setStaffActive, setStaffGroup, setStaffPassword, syncTeamLogins, type LinkShare } from "@/app/admin/team-actions";
 import { passwordProblem } from "@/lib/auth/passwords";
 import { LEVELS, PERMISSIONS, ROLES, levelFor, levelPermission, permissionLabel, roleLabel, type Level, type LeveledModule, type Permission, type StaffRole } from "@/lib/auth/roles";
 
@@ -22,6 +22,16 @@ export interface TeamMember {
   owner: boolean;
   groupId?: string | null;
   avatarUrl?: string | null;
+  /** Their latest unused set-password link, if worth showing. */
+  link?: { purpose: "invite" | "reset"; expiresAt: string; expired: boolean } | null;
+}
+
+export interface PendingRequest {
+  id: string;
+  email: string;
+  name: string;
+  message: string;
+  createdAt: string;
 }
 
 export interface StaffGroup {
@@ -32,7 +42,10 @@ export interface StaffGroup {
   members: number;
 }
 
-type Result = { ok: true; newLogin?: boolean } | { ok: false; error: string };
+type Result = { ok: true; newLogin?: boolean; link?: LinkShare } | { ok: false; error: string };
+type Shared = { email: string; name: string | null; newLogin: boolean } & ({ kind: "password"; password: string } | { kind: "link"; link: LinkShare });
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const field = "min-h-11 w-full min-w-0 border border-white/15 bg-[#100b28] px-3 text-base outline-none focus:border-[#4f9d8f] sm:text-sm";
 const LABEL = "text-sm font-medium text-white/85";
 const PRIMARY = "press inline-flex min-h-11 items-center justify-center gap-2 border border-[#4f9d8f] bg-[#2e7d6f] px-4 text-sm font-semibold disabled:opacity-40";
@@ -41,10 +54,13 @@ const DANGER = "press inline-flex min-h-11 items-center justify-center gap-2 bor
 const GROUP_PERMISSIONS = PERMISSIONS.filter((permission) => permission.id !== "users");
 const SYNCED_KEY = "kaara.teamLoginsSynced";
 
-export default function TeamApp({ members, me, pending = [], groups, syncLogins = false }: { members: TeamMember[]; me: string; pending?: string[]; groups: StaffGroup[]; syncLogins?: boolean }) {
-  const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ email: "", name: "", role: "sales" as StaffRole, groupId: "", password: "" });
-  const [created, setCreated] = useState<{ email: string; password: string; newLogin: boolean } | null>(null);
+export default function TeamApp({ members, me, pending = [], requests = [], openRequest = null, groups, syncLogins = false }: { members: TeamMember[]; me: string; pending?: string[]; requests?: PendingRequest[]; openRequest?: string | null; groups: StaffGroup[]; syncLogins?: boolean }) {
+  // A deep link from the To-do or notification (/admin/team?request=<id>) opens that request's Approve screen.
+  const [arrival] = useState(() => (openRequest ? requests.find((item) => item.id === openRequest) ?? null : null));
+  const [adding, setAdding] = useState(Boolean(arrival));
+  const [form, setForm] = useState({ email: arrival?.email ?? "", name: arrival?.name ?? "", role: (arrival ? "guest" : "sales") as StaffRole, groupId: "", password: "", mode: "link" as "link" | "password", requestId: arrival?.id ?? null });
+  const [created, setCreated] = useState<Shared | null>(null);
+  const [declining, setDeclining] = useState<{ request: PendingRequest; tell: boolean } | null>(null);
   const [managing, setManaging] = useState<string | null>(null);
   const [password, setPassword] = useState<{ email: string; name: string; value: string } | null>(null);
   const [editing, setEditing] = useState<Omit<StaffGroup, "members" | "id"> & { id?: string } | null>(null);
@@ -63,12 +79,19 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
     void syncTeamLogins();
   }, [syncLogins]);
 
-  function run(work: () => Promise<Result>, done?: (newLogin?: boolean) => void, success?: string) {
+  function run(work: () => Promise<Result>, done?: (newLogin?: boolean, link?: LinkShare) => void, success?: string) {
     start(async () => {
       const result = await work();
       if (!result.ok) toast.error(result.error);
-      else { if (success) toast.success(success); done?.(result.newLogin); }
+      else { if (success) toast.success(success); done?.(result.newLogin, result.link); }
     });
+  }
+
+  function sendLink(member: { email: string; name: string | null }) {
+    run(() => sendPasswordLink(member.email), (newLogin, link) => {
+      setManaging(null);
+      if (link) setCreated({ email: member.email, name: member.name, newLogin: Boolean(newLogin), kind: "link", link });
+    }, "New link made");
   }
 
   const roleOptions = ROLES.map((role) => ({ value: role.id, label: role.label, hint: role.summary }));
@@ -79,10 +102,12 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
   const current = members.find((member) => member.email === managing) ?? null;
   const activeCount = members.filter((member) => member.active).length;
 
-  function openAdd(email = "", role: StaffRole = "sales") {
-    setForm({ email, name: "", role, groupId: "", password: "" });
+  function openAdd(email = "", role: StaffRole = "sales", name = "", requestId: string | null = null) {
+    setForm({ email, name, role, groupId: "", password: "", mode: "link", requestId });
     setAdding(true);
   }
+
+  const approving = form.requestId ? requests.find((item) => item.id === form.requestId) ?? null : null;
 
   return (
     <div className="max-w-5xl pb-10">
@@ -94,16 +119,31 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
         <button type="button" onClick={() => openAdd()} className={PRIMARY}><PiPlus size={15} aria-hidden="true" /> Add someone</button>
       </div>
 
-      {created && (
-        <div role="status" className="mt-5 border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 p-4 text-sm">
-          <p>{created.email} can now sign in with the password you set{created.newLogin ? "" : ", which replaced their old one"}.</p>
-          <p className="mt-1 text-white/70">Share it privately. It is shown here only until you leave this page.</p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 break-all bg-[#100b28] px-3 py-2 text-sm">{created.password}</code>
-            <button type="button" aria-label="Copy password" onClick={() => { void navigator.clipboard.writeText(created.password).then(() => toast.success("Copied"), () => toast.error("Copy is blocked here")); }} className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"><PiCopy size={16} /></button>
-            <button type="button" onClick={() => setCreated(null)} className="min-h-11 shrink-0 px-3 text-sm text-white/70 hover:text-white">Done</button>
-          </div>
-        </div>
+      {created && <SharePanel shared={created} onDone={() => setCreated(null)} />}
+
+      {requests.length > 0 && (
+        <section aria-labelledby="requests-heading" className="mt-6 border border-[#d8c07a]/40 bg-[#171232] p-4">
+          <h2 id="requests-heading" className="text-base">Asking for access <span className="text-sm font-normal text-white/65 tabular-nums">{requests.length}</span></h2>
+          <p className="mt-1 text-sm text-white/65">From the sign-in page. Approving lets you choose their role or group and emails them a link to set their password. Nothing is granted until you approve.</p>
+          <ul className="mt-2 divide-y divide-white/10">
+            {requests.map((request) => {
+              const onTeam = members.some((member) => member.email === request.email);
+              return (
+                <li key={request.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{request.name} <span className="font-normal text-white/65">{request.email}</span></p>
+                    {request.message && <p className="mt-0.5 line-clamp-3 text-sm text-white/75">“{request.message}”</p>}
+                    <p className="mt-0.5 text-xs text-white/55">{when(request.createdAt)}{onTeam ? " · already on the team: Decline, then Send a new link if they need one" : ""}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    {!onTeam && <button type="button" disabled={busy} onClick={() => openAdd(request.email, "guest", request.name, request.id)} className={PRIMARY}><PiUserPlus size={15} aria-hidden="true" /> Approve</button>}
+                    <button type="button" disabled={busy} onClick={() => setDeclining({ request, tell: false })} className={SECONDARY}>Decline</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       <section aria-labelledby="people-heading" className="mt-6">
@@ -136,12 +176,25 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
                     {group && <span className="text-xs text-white/65">· group (role: {roleLabel(member.role)})</span>}
                   </p>
                   {!member.active && <p className="text-xs text-[#f0a08a]">Turned off</p>}
+                  {member.link && (
+                    <p className={`text-xs ${member.link.expired ? "text-[#f0a08a]" : "text-[#d8c07a]"}`}>
+                      {member.link.expired ? "Invite expired" : `${member.link.purpose === "invite" ? "Invite sent" : "Reset link sent"} · expires ${when(member.link.expiresAt)}`}
+                    </p>
+                  )}
                 </div>
                 <div className="col-span-2 flex justify-end gap-2 sm:col-span-1">
                   {isMe ? (
                     <Link href="/admin/account" className={SECONDARY}>Your account</Link>
                   ) : member.owner ? (
-                    <button type="button" disabled={busy} onClick={() => setPassword({ email: member.email, name: member.name || member.email, value: "" })} className={SECONDARY}><PiKey size={15} aria-hidden="true" /> Set password</button>
+                    <>
+                      <button type="button" disabled={busy} onClick={() => sendLink(member)} className={SECONDARY}><PiLinkSimple size={15} aria-hidden="true" /> Send a new link</button>
+                      <button type="button" disabled={busy} onClick={() => setPassword({ email: member.email, name: member.name || member.email, value: "" })} className={SECONDARY}><PiKey size={15} aria-hidden="true" /> Set password</button>
+                    </>
+                  ) : member.link?.expired ? (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => sendLink(member)} className={SECONDARY}><PiLinkSimple size={15} aria-hidden="true" /> Send a new link</button>
+                      <button type="button" disabled={busy} onClick={() => setManaging(member.email)} className={SECONDARY} aria-label={`Manage ${member.name || member.email}`}><PiPencilSimple size={15} aria-hidden="true" /> Manage</button>
+                    </>
                   ) : (
                     <button type="button" disabled={busy} onClick={() => setManaging(member.email)} className={SECONDARY} aria-label={`Manage ${member.name || member.email}`}><PiPencilSimple size={15} aria-hidden="true" /> Manage</button>
                   )}
@@ -159,7 +212,7 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
       {pending.length > 0 && (
         <section aria-labelledby="pending-heading" className="mt-8 border border-[#d8c07a]/40 bg-[#171232] p-4">
           <h2 id="pending-heading" className="text-base">Invited to shared items, waiting for a login</h2>
-          <p className="mt-1 text-sm text-white/65">Someone shared an item with these people. Add them as a Guest with a password and they can open only what was shared.</p>
+          <p className="mt-1 text-sm text-white/65">Someone shared an item with these people. Add them as a Guest and they can open only what was shared.</p>
           <ul className="mt-2 divide-y divide-white/10">
             {pending.map((email) => (
               <li key={email} className="flex items-center gap-3 py-2">
@@ -221,16 +274,16 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
         <Sheet
           open
           onOpenChange={(open) => { if (!open) setAdding(false); }}
-          title="Add someone"
-          description="They sign in with their email and the password you set here. Share it with them privately."
+          title={approving ? `Approve ${approving.name}` : "Add someone"}
+          description={form.mode === "link" ? "We email them a link to set their own password. You can also copy the link or share it on WhatsApp." : "They sign in with their email and the password you set here. Share it with them privately."}
           footer={
             <button
               type="submit"
               form="add-staff"
-              disabled={busy || !form.email.trim() || Boolean(passwordProblem(form.password))}
+              disabled={busy || !form.email.trim() || (form.mode === "password" && Boolean(passwordProblem(form.password)))}
               className={`${PRIMARY} w-full`}
             >
-              {busy ? "Adding…" : "Add to the team"}
+              {busy ? "Adding…" : approving ? "Approve and send the link" : form.mode === "link" ? "Add and send the link" : "Add to the team"}
             </button>
           }
         >
@@ -240,32 +293,56 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
             onSubmit={(event) => {
               event.preventDefault();
               const email = form.email.trim().toLowerCase();
-              const problem = passwordProblem(form.password);
-              if (problem) { toast.error(problem); return; }
-              const { password: chosen, groupId } = form;
+              const chosen = form.mode === "password" ? form.password : null;
+              if (chosen !== null) {
+                const problem = passwordProblem(chosen);
+                if (problem) { toast.error(problem); return; }
+              }
+              const { name, groupId, requestId } = form;
               run(
-                async () => {
-                  const added = await addStaff(form.email, form.name, form.role, chosen);
-                  if (added.ok && groupId) {
-                    const grouped = await setStaffGroup(email, groupId);
-                    if (!grouped.ok) return grouped;
-                  }
-                  return added;
-                },
-                (newLogin) => {
-                  setCreated({ email, password: chosen, newLogin: newLogin !== false });
+                () => addStaff(form.email, name, form.role, chosen, { groupId: groupId || null, requestId }),
+                (newLogin, link) => {
+                  const base = { email, name: name.trim() || null, newLogin: newLogin !== false };
+                  setCreated(link ? { ...base, kind: "link", link } : { ...base, kind: "password", password: chosen ?? "" });
                   setAdding(false);
                 },
-                "Added to the team"
+                approving ? "Approved and added" : "Added to the team"
               );
             }}
           >
-            <label className={LABEL}>Email<input required type="email" autoComplete="off" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={`${field} mt-1.5`} /></label>
+            {approving?.message && <p className="border-l-2 border-[#d8c07a]/60 pl-3 text-sm text-white/75">“{approving.message}”</p>}
             <label className={LABEL}>Name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Optional" className={`${field} mt-1.5`} /></label>
-            <div className={LABEL}>Role<div className="mt-1.5"><Select value={form.role} onChange={(role) => setForm({ ...form, role: role as StaffRole })} options={roleOptions} label="Role" /></div></div>
+            <label className={LABEL}>Email<input required type="email" autoComplete="off" readOnly={Boolean(approving)} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={`${field} mt-1.5 ${approving ? "text-white/70" : ""}`} /></label>
+            <div className={LABEL}>Role<div className="mt-1.5"><Select value={form.role} onChange={(role) => setForm({ ...form, role: role as StaffRole })} options={roleOptions} label="Role" /></div>{approving && form.role === "guest" && !form.groupId && <p className="mt-1.5 text-xs font-normal text-white/65">Guest opens only what is shared with them. Choose a role or group to give more.</p>}</div>
             {groups.length > 0 && <div className={LABEL}>Group<div className="mt-1.5"><Select value={form.groupId} onChange={(groupId) => setForm({ ...form, groupId })} options={groupOptions} label="Group" /></div></div>}
-            <PasswordField value={form.password} onChange={(value) => setForm({ ...form, password: value })} />
+            <fieldset className="grid gap-2">
+              <legend className={`${LABEL} mb-1`}>Password</legend>
+              <label className={`flex min-h-12 cursor-pointer items-center gap-3 border px-3 ${form.mode === "link" ? "border-[#4f9d8f] bg-[#2e7d6f]/15" : "border-white/15"}`}>
+                <input type="radio" name="password-mode" checked={form.mode === "link"} onChange={() => setForm({ ...form, mode: "link" })} className="h-4 w-4 accent-[#4f9d8f]" />
+                <span><span className="block text-sm">Email them a link to set their password</span><span className="block text-xs text-white/65">The link works once and expires in 72 hours.</span></span>
+              </label>
+              <label className={`flex min-h-12 cursor-pointer items-center gap-3 border px-3 ${form.mode === "password" ? "border-[#4f9d8f] bg-[#2e7d6f]/15" : "border-white/15"}`}>
+                <input type="radio" name="password-mode" checked={form.mode === "password"} onChange={() => setForm({ ...form, mode: "password" })} className="h-4 w-4 accent-[#4f9d8f]" />
+                <span className="text-sm">Set a password myself</span>
+              </label>
+            </fieldset>
+            {form.mode === "password" && <PasswordField value={form.password} onChange={(value) => setForm({ ...form, password: value })} />}
           </form>
+        </Sheet>
+      )}
+
+      {declining && (
+        <Sheet
+          open
+          onOpenChange={(open) => { if (!open) setDeclining(null); }}
+          title={`Decline ${declining.request.name}?`}
+          description={`${declining.request.email} will not get a login. The To-do for this request is closed.`}
+          footer={<button type="button" disabled={busy} onClick={() => { const { request, tell } = declining; run(() => declineAccessRequest(request.id, tell), () => setDeclining(null), "Request declined"); }} className={`${DANGER} w-full`}>{busy ? "Declining…" : "Decline request"}</button>}
+        >
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 border border-white/15 px-3">
+            <input type="checkbox" checked={declining.tell} onChange={(event) => setDeclining({ ...declining, tell: event.target.checked })} className="h-4 w-4 accent-[#4f9d8f]" />
+            <span className="text-sm">Send them a short, polite email</span>
+          </label>
         </Sheet>
       )}
 
@@ -288,8 +365,11 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
             </div>
             <div className="border-t border-white/10 pt-4">
               <p className={LABEL}>Password</p>
-              <p className="mt-1 text-xs text-white/65">Set a new one and they are signed out everywhere.</p>
-              <button type="button" disabled={busy} onClick={() => { setManaging(null); setPassword({ email: current.email, name: current.name || current.email, value: "" }); }} className={`${SECONDARY} mt-2`}><PiKey size={15} aria-hidden="true" /> Set password</button>
+              <p className="mt-1 text-xs text-white/65">Send a new link to set their password (older links stop working), or set one yourself and they are signed out everywhere.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={() => sendLink(current)} className={SECONDARY}><PiLinkSimple size={15} aria-hidden="true" /> Send a new link</button>
+                <button type="button" disabled={busy} onClick={() => { setManaging(null); setPassword({ email: current.email, name: current.name || current.email, value: "" }); }} className={SECONDARY}><PiKey size={15} aria-hidden="true" /> Set password</button>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2 border-t border-white/10 pt-4">
               <button type="button" disabled={busy} onClick={() => run(() => setStaffActive(current.email, !current.active), undefined, current.active ? "Turned off" : "Turned back on")} className={SECONDARY}>
@@ -318,7 +398,7 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
           onOpenChange={(open) => { if (!open) setPassword(null); }}
           title="Set a new password"
           description={`For ${password.name}. They are signed out everywhere and use this password from now on.`}
-          footer={<button type="button" disabled={busy || Boolean(passwordProblem(password.value))} onClick={() => { const { email, value } = password; run(() => setStaffPassword(email, value), (newLogin) => { setPassword(null); setCreated({ email, password: value, newLogin: Boolean(newLogin) }); }, "Password set"); }} className={`${PRIMARY} w-full`}>{busy ? "Saving…" : "Save password"}</button>}
+          footer={<button type="button" disabled={busy || Boolean(passwordProblem(password.value))} onClick={() => { const { email, value } = password; run(() => setStaffPassword(email, value), (newLogin) => { setPassword(null); setCreated({ email, name: null, kind: "password", password: value, newLogin: Boolean(newLogin) }); }, "Password set"); }} className={`${PRIMARY} w-full`}>{busy ? "Saving…" : "Save password"}</button>}
         >
           <PasswordField value={password.value} onChange={(value) => setPassword({ ...password, value })} label="New password" autoFocus />
         </Sheet>
@@ -368,6 +448,69 @@ export default function TeamApp({ members, me, pending = [], groups, syncLogins 
           </div>
         </Sheet>
       )}
+    </div>
+  );
+}
+
+async function copyText(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${what} copied`);
+  } catch {
+    toast.error("Copy is blocked here. Select it and copy it instead.");
+  }
+}
+
+/** Shown once after adding someone, sending a new link or setting a password: the link or password, to copy or share. */
+function SharePanel({ shared, onDone }: { shared: Shared; onDone: () => void }) {
+  if (shared.kind === "password") {
+    return (
+      <div role="status" className="mt-5 border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 p-4 text-sm">
+        <p>{shared.email} can now sign in with the password you set{shared.newLogin ? "" : ", which replaced their old one"}.</p>
+        <p className="mt-1 text-white/70">Share it privately. It is shown here only until you leave this page.</p>
+        <div className="mt-2 flex items-center gap-2">
+          <code className="min-w-0 break-all bg-[#100b28] px-3 py-2 text-sm">{shared.password}</code>
+          <button type="button" aria-label="Copy password" onClick={() => void copyText(shared.password, "Password")} className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/20"><PiCopy size={16} /></button>
+          <button type="button" onClick={onDone} className="min-h-11 shrink-0 px-3 text-sm text-white/70 hover:text-white">Done</button>
+        </div>
+      </div>
+    );
+  }
+  const { link } = shared;
+  const first = shared.name?.split(" ")[0];
+  const message = `${first ? `Hi ${first}, here` : "Here"} is your link to set your password for the Kaara workspace. It works once and expires ${when(link.expiresAt)}.\n${link.url}`;
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  return (
+    <div role="status" className="mt-5 border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 p-4 text-sm">
+      <p className="flex items-start gap-2">
+        <PiEnvelopeSimple size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[#7fd0c1]" />
+        <span>
+          {link.emailed
+            ? `We emailed ${shared.email} a link to set ${link.purpose === "invite" ? "their" : "a new"} password.`
+            : `The email to ${shared.email} could not be sent. Copy the link below and send it to them yourself.`}
+        </span>
+      </p>
+      <p className="mt-1 text-white/70">It works once, on any device, and expires {when(link.expiresAt)}. It is shown here only until you leave this page.</p>
+      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 basis-full break-all bg-[#100b28] px-3 py-2 text-xs sm:basis-0">{link.url}</code>
+        <button type="button" onClick={() => void copyText(link.url, "Link")} className={SECONDARY}><PiCopy size={15} aria-hidden="true" /> Copy</button>
+        <a
+          href={whatsapp}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => {
+            // On phones, the share sheet reaches WhatsApp (and anything else) directly.
+            if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
+              event.preventDefault();
+              navigator.share({ text: message }).catch(() => undefined);
+            }
+          }}
+          className={SECONDARY}
+        >
+          <PiWhatsappLogo size={15} aria-hidden="true" /> Share on WhatsApp
+        </a>
+        <button type="button" onClick={onDone} className="min-h-11 shrink-0 px-3 text-sm text-white/70 hover:text-white">Done</button>
+      </div>
     </div>
   );
 }
