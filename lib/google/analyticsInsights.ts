@@ -100,13 +100,17 @@ async function whoBatch(days: number) {
 /** Phone and browser details, and age and gender (only filled in when Google Signals has enough visitors). */
 async function techBatch(days: number) {
   const range = [current(days)];
-  return runBatch([
+  const a = await runBatch([
     { key: "os", dateRanges: range, dimensions: ["operatingSystem"], metrics: ["totalUsers", "sessions"], orderBy: { metric: "totalUsers" }, limit: 20 },
     { key: "browser", dateRanges: range, dimensions: ["browser"], metrics: ["totalUsers", "sessions"], orderBy: { metric: "totalUsers" }, limit: 20 },
     { key: "screen", dateRanges: range, dimensions: ["screenResolution"], metrics: ["totalUsers"], orderBy: { metric: "totalUsers" }, limit: 20 },
+    { key: "model", dateRanges: range, dimensions: ["mobileDeviceBranding", "mobileDeviceMarketingName"], metrics: ["totalUsers", "keyEvents"], orderBy: { metric: "totalUsers" }, limit: 25, dimensionFilter: inList("deviceCategory", ["mobile", "tablet"]) },
+  ]);
+  const b = await runBatch([
     { key: "age", dateRanges: range, dimensions: ["userAgeBracket"], metrics: ["totalUsers", "keyEvents"], orderBy: { dimension: "userAgeBracket" }, limit: 10 },
     { key: "gender", dateRanges: range, dimensions: ["userGender"], metrics: ["totalUsers", "keyEvents"], orderBy: { metric: "totalUsers" }, limit: 5 },
   ]);
+  return { ...a, ...b };
 }
 
 /** How people arrive: channel, source and medium, referring websites and campaigns. */

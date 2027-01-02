@@ -5,6 +5,33 @@ import { getGoogleSettings } from "@/lib/google/settings";
 /** Google Analytics 4 (Data API): visits, enquiries and where they came from. */
 const SCOPE = GOOGLE_SCOPES.analytics;
 
+/**
+ * Google lets only a few Analytics reports run at once per property ("Exhausted concurrent requests quota"). Every
+ * call from this server goes through one queue, one at a time, and a refusal for being busy is retried after a pause.
+ */
+let gaTail: Promise<unknown> = Promise.resolve();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const busy = (e: unknown) => {
+  const status = (e as { status?: number })?.status;
+  const message = e instanceof Error ? e.message : "";
+  return status === 429 || /concurrent|quota|RESOURCE_EXHAUSTED|rate/i.test(message);
+};
+async function gaFetch<T>(...args: Parameters<typeof googleFetch>): Promise<T> {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await googleFetch<T>(...args);
+      } catch (e) {
+        if (attempt >= 3 || !busy(e)) throw e;
+        await sleep(1500 * 2 ** attempt);
+      }
+    }
+  };
+  const next = gaTail.then(run, run);
+  gaTail = next.catch(() => undefined);
+  return next;
+}
+
 type ReportRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
 
 export async function runAnalyticsReport(input: { days?: number; dimensions?: string[]; metrics: string[]; limit?: number; orderBy?: string }) {
@@ -17,7 +44,7 @@ export async function runAnalyticsReport(input: { days?: number; dimensions?: st
     limit: input.limit ?? 25,
     ...(input.orderBy ? { orderBys: [{ metric: { metricName: input.orderBy }, desc: true }] } : {}),
   };
-  const data = await googleFetch<{ rows?: ReportRow[]; totals?: ReportRow[] }>(SCOPE, `https://analyticsdata.googleapis.com/v1beta/properties/${s.ga4PropertyId}:runReport`, { method: "POST", body: JSON.stringify(body) }, s);
+  const data = await gaFetch<{ rows?: ReportRow[]; totals?: ReportRow[] }>(SCOPE, `https://analyticsdata.googleapis.com/v1beta/properties/${s.ga4PropertyId}:runReport`, { method: "POST", body: JSON.stringify(body) }, s);
   const rows = (data.rows ?? []).map((row) => ({
     dims: (row.dimensionValues ?? []).map((v) => v.value),
     values: (row.metricValues ?? []).map((v) => Number(v.value)),
@@ -63,7 +90,7 @@ export async function batchAnalyticsReports(requests: AnalyticsRequest[]): Promi
         : {}),
     })),
   };
-  const data = await googleFetch<{ reports?: { rows?: ReportRow[] }[] }>(
+  const data = await gaFetch<{ reports?: { rows?: ReportRow[] }[] }>(
     SCOPE,
     `https://analyticsdata.googleapis.com/v1beta/properties/${s.ga4PropertyId}:batchRunReports`,
     { method: "POST", body: JSON.stringify(body) },
