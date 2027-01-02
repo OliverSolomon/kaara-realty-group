@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   PiArrowRight,
@@ -17,6 +17,7 @@ import {
   PiLockSimple,
   PiPaperPlaneTilt,
   PiShareNetwork,
+  PiWarningCircle,
   PiWhatsappLogo,
 } from "react-icons/pi";
 import { FIELD, PageHead, PRIMARY, SECONDARY } from "@/components/admin/google/ui";
@@ -35,9 +36,16 @@ export type IntegrationsData = {
   can: { google: boolean; googleView: boolean; search: boolean; whatsapp: boolean; email: boolean; mail: boolean; posts: boolean; content: boolean };
 };
 
-type State = "ok" | "partial" | "off";
+type State = "ok" | "partial" | "off" | "error";
 
-const TONE: Record<State, string> = { ok: "text-[#7fd0c1]", partial: "text-[#d8c07a]", off: "text-white/65" };
+/** Muted tints on the dark panel: green working, red set up but failing, amber not set up (or only partly). */
+const AMBER = { card: { background: "#221d30", borderColor: "rgba(214,178,102,0.28)", borderLeft: "4px solid #c9a35a" }, bubble: "bg-[#c9a35a]/18 text-[#e3c888]", text: "text-[#e3c888]", pill: "bg-[#c9a35a]/18 text-[#ecd59e]" };
+const TONE: Record<State, { card: React.CSSProperties; bubble: string; text: string; pill: string; label: string }> = {
+  ok: { card: { background: "#15222f", borderColor: "rgba(111,190,170,0.28)", borderLeft: "4px solid #5fae9a" }, bubble: "bg-[#5fae9a]/20 text-[#8fd6c4]", text: "text-[#8fd6c4]", pill: "bg-[#5fae9a]/20 text-[#a6e2d3]", label: "Working" },
+  error: { card: { background: "#26162a", borderColor: "rgba(214,124,110,0.3)", borderLeft: "4px solid #cf7a6a" }, bubble: "bg-[#cf7a6a]/20 text-[#f0a899]", text: "text-[#f0a899]", pill: "bg-[#cf7a6a]/20 text-[#f5bcb0]", label: "Not working" },
+  partial: { ...AMBER, label: "Partly set up" },
+  off: { ...AMBER, label: "Not set up yet" },
+};
 
 function Card({ icon: Icon, title, summary, state, status, action, children }: {
   icon: typeof PiGoogleLogo;
@@ -48,17 +56,22 @@ function Card({ icon: Icon, title, summary, state, status, action, children }: {
   action?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  const tone = TONE[state];
+  const StatusIcon = state === "ok" ? PiCheckCircle : state === "error" ? PiWarningCircle : PiCircleDashed;
   return (
-    <section className="flex min-w-0 flex-col border border-white/10 bg-[#171232] p-5">
+    <section className="flex min-w-0 flex-col border p-5" style={tone.card}>
       <div className="flex items-start gap-3">
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${state === "ok" ? "bg-[#2e7d6f]/25 text-[#7fd0c1]" : "bg-white/[0.07] text-white/75"}`}>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.bubble}`}>
           <Icon size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold">{title}</h2>
-          <p className="mt-0.5 text-sm text-white/65">{summary}</p>
-          <p className={`mt-2 flex items-start gap-1.5 break-words text-sm ${TONE[state]}`}>
-            {state === "ok" ? <PiCheckCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <PiCircleDashed size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">{title}</h2>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${tone.pill}`}>{tone.label}</span>
+          </div>
+          <p className="mt-0.5 text-sm text-white/70">{summary}</p>
+          <p className={`mt-2 flex items-start gap-1.5 break-words text-sm ${tone.text}`}>
+            <StatusIcon size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0">{status}</span>
           </p>
         </div>
@@ -154,6 +167,25 @@ function KeysForm({ group, fields, canEdit, needs, extra }: { group: Integration
 
 export default function IntegrationsApp({ data }: { data: IntegrationsData }) {
   const g = data.google.ready;
+  // Ask Google once whether the connection really works, so a refused connection shows red instead of green.
+  const [googleCheck, setGoogleCheck] = useState<{ ok: boolean; problems: string[] } | null>(null);
+  useEffect(() => {
+    if (!g.account || !data.can.googleView) return;
+    let live = true;
+    fetch("/api/admin/google/test", { method: "POST" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result: Record<string, { ok: boolean; detail: string }> | null) => {
+        if (!live || !result) return;
+        const problems = (["searchConsole", "analytics"] as const)
+          .filter((key) => result[key] && !result[key].ok && (key === "searchConsole" ? g.searchConsole : g.analytics))
+          .map((key) => (key === "searchConsole" ? "Search Console" : "Analytics"));
+        setGoogleCheck({ ok: problems.length === 0, problems });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [g.account, g.searchConsole, g.analytics, data.can.googleView]);
   const googleParts = [g.searchConsole && "Search Console", g.analytics && "Analytics", g.ads && "Google Ads"].filter(Boolean) as string[];
   const waSet = data.whatsapp.filter((field) => field.set).length;
   const token = data.email.find((field) => field.name === "MAILTRAP_API_KEY");
@@ -164,7 +196,7 @@ export default function IntegrationsApp({ data }: { data: IntegrationsData }) {
     <div className="max-w-5xl pb-16">
       <PageHead
         title="Integrations"
-        lead="Everything the workspace connects to, in one place. A green tick means it is working; open a card to set it up or change the account it uses."
+        lead="Everything the workspace connects to, in one place. Green is working, red is set up but failing, amber is not set up yet or only partly. Open a card to set it up or change the account it uses."
       />
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -172,8 +204,14 @@ export default function IntegrationsApp({ data }: { data: IntegrationsData }) {
           icon={PiGoogleLogo}
           title="Google"
           summary="Search Console, Analytics and Google Ads, through one Google account you can switch at any time."
-          state={g.account && googleParts.length === 3 ? "ok" : g.account ? "partial" : "off"}
-          status={g.account ? `${data.google.account ?? "Connected"} · ${googleParts.length ? googleParts.join(", ") : "choose the properties to use"}` : "Not connected"}
+          state={googleCheck && !googleCheck.ok ? "error" : g.account && googleParts.length === 3 ? "ok" : g.account ? "partial" : "off"}
+          status={
+            googleCheck && !googleCheck.ok
+              ? `Google refused ${googleCheck.problems.join(" and ")}. Open the card to see why.`
+              : g.account
+                ? `${data.google.account ?? "Connected"} · ${googleParts.length ? googleParts.join(", ") : "choose the properties to use"}${googleParts.length && googleParts.length < 3 ? ` · ${["Search Console", "Analytics", "Google Ads"].filter((part) => !googleParts.includes(part)).join(", ")} not set up` : ""}`
+                : "Not connected"
+          }
           action={data.can.googleView && <Go href="/admin/google">{data.can.google ? "Set up Google" : "View connection"}</Go>}
         />
 

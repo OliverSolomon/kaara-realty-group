@@ -279,6 +279,12 @@ export default function Footer({ settings }: FooterProps) {
             <Link href="/contact" className="transition-colors duration-200 hover:text-white/70">
               {t("contact")}
             </Link>
+            <Link href="/privacy" className="transition-colors duration-200 hover:text-white/70">
+              Privacy
+            </Link>
+            <Link href="/terms" className="transition-colors duration-200 hover:text-white/70">
+              Terms
+            </Link>
           </div>
         </div>
 

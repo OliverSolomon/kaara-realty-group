@@ -8,6 +8,9 @@ const baseUrl = SITE_URL;
 
 export const revalidate = 3600;
 
+/** Matches the "Last updated" date on /privacy and /terms. */
+const LEGAL_UPDATED = '2027-01-02';
+
 /**
  * Next writes sitemap URLs into the XML without escaping them. One listing's slug held spaces and a bare "&", which made
  * the whole file invalid, so Google could read none of it. Encode each path segment and escape "&".
@@ -66,6 +69,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/world-of-kaara`, changeFrequency: 'monthly' as const, priority: 0.7, ...dated(dates('aboutPage')) },
     { url: `${baseUrl}/market-insights`, changeFrequency: 'weekly' as const, priority: 0.7, ...dated(insights.map((p) => p._updatedAt)) },
     { url: `${baseUrl}/contact`, changeFrequency: 'monthly' as const, priority: 0.6, ...dated(dates('contactSettings')) },
+    // The legal pages are static; their lastmod is the "Last updated" date printed on each page.
+    { url: `${baseUrl}/privacy`, changeFrequency: 'yearly' as const, priority: 0.2, lastModified: new Date(LEGAL_UPDATED) },
+    { url: `${baseUrl}/terms`, changeFrequency: 'yearly' as const, priority: 0.2, lastModified: new Date(LEGAL_UPDATED) },
   ];
 
   return [
