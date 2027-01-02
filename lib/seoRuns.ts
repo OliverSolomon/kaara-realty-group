@@ -27,13 +27,25 @@ async function alertAdmins(title: string, body: string) {
   await notify(admins.map((person) => person.email), { kind: "seo.alert", title, body, link: "/admin/search?tab=health" });
 }
 
+/** The site itself could not be reached (often for a moment right after a deploy), which is not a crawl problem. */
+const unreachable = (report: SeoHealthReport) =>
+  report.findings.some((finding) => finding.check === "sitemap" && (/could not (be )?fetch/i.test(finding.detail) || /^Returns 5\d\d/.test(finding.detail)));
+
+/** Runs the check, and once more after 20 seconds if the site could not be fetched, before anything is recorded or alerted. */
+async function checkWithRetry() {
+  const first = await runSeoHealth(SITE_URL);
+  if (!unreachable(first)) return first;
+  await new Promise((resolve) => setTimeout(resolve, 20_000));
+  return runSeoHealth(SITE_URL);
+}
+
 /**
  * Checks the live site the way a crawler reads it, nudges IndexNow with recent changes, keeps the report in
  * seo_health_runs (shown in Search → Crawl health) and alerts admins on any problem. `trigger` is "cron" or an email.
  */
 export async function runAndRecordSeoHealth(trigger: string) {
   const [report, indexNow] = await Promise.all([
-    runSeoHealth(SITE_URL),
+    checkWithRetry(),
     resubmitRecent().catch((error): IndexNowCatchUp => {
       console.error("IndexNow catch-up failed:", error);
       return { recent: 0, ok: false, status: null, submitted: 0 };

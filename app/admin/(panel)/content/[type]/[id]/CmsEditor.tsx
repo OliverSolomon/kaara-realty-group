@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { PiArrowDown, PiArrowLeft, PiArrowUp, PiCaretRight, PiEye, PiPencilSimple, PiPlus, PiShareNetwork, PiTrash, PiUsers, PiX } from "react-icons/pi";
+import { PiArrowDown, PiArrowLeft, PiArrowUp, PiCaretRight, PiEye, PiPencilSimple, PiPlus, PiTrash, PiUsers, PiX } from "react-icons/pi";
 import { confirmDialog, useUnsavedLinkGuard } from "@/components/admin/Dialogs";
 import { uploadAsset } from "@/lib/cms/upload";
 import { fieldVisible, type CmsDocumentType, type CmsField } from "@/lib/cms/types";
 import { estimateReadingMinutes, type PortableBlock } from "@/lib/article";
 import MediaPreview from "./MediaPreview";
 import Select from "@/components/admin/Select";
+import PromoteActions from "@/components/admin/PromoteActions";
 
 const WordEditorDialog = dynamic(() => import("./WordEditorDialog"), { ssr: false });
 const SanityBodyEditor = dynamic(() => import("./SanityBodyEditor"), { ssr: false, loading: () => <p className="border border-white/15 p-4 text-sm text-white/50">Opening the editor…</p> });
@@ -26,6 +27,16 @@ type Value = any;
 const FIELD = "w-full border border-white/15 bg-transparent px-3 py-2.5 text-sm text-[#efebe3] outline-none placeholder:text-white/30 focus:border-[#4f9d8f]";
 const SMALL = "press flex h-9 w-9 shrink-0 items-center justify-center border border-white/15 text-white/65 hover:text-white disabled:opacity-30";
 const ADD = "press inline-flex min-h-10 items-center gap-2 border border-white/20 px-3 text-xs";
+/** The public address of a listing or article, spelled as the sitemap and IndexNow spell it. */
+const livePageUrl = (type: "property" | "post", slug: string) =>
+  `${(process.env.NEXT_PUBLIC_SITE_URL || "https://kaararealtygroup.com").replace(/\/+$/, "")}/${type === "property" ? "properties" : "market-insights"}/${encodeURIComponent(decodeURIComponentSafe(slug))}`;
+const decodeURIComponentSafe = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
 const key = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
 async function cms(body: object) {
@@ -674,18 +685,18 @@ export default function CmsEditor({ schema, initial, rev, hasPublished, hasDraft
           </div>
         )}
       </BodyEditorContext.Provider>
+      {/* Published listings and articles: send to search engines, check in Google, promote with Ads, share on social. */}
+      {published && !coEditor && (schema.name === "property" || schema.name === "post") && doc.slug?.current && (
+        <div className="mt-5">
+          <PromoteActions type={schema.name} id={id} url={livePageUrl(schema.name, String(doc.slug.current))} />
+        </div>
+      )}
       {sharing && <ShareDialog kind="content" itemId={`${schema.name}:${id}`} title={String(doc.title ?? doc.name ?? schema.title)} link={`${window.location.origin}/admin/content/${schema.name}/${encodeURIComponent(id)}`} onClose={() => setSharing(false)} />}
       <div className="sticky bottom-0 z-20 -mx-4 mt-5 border-t border-white/10 bg-[#100b28]/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md">
         <div className={`mx-auto flex ${width} flex-wrap items-center gap-2`}>
           {message && <p role={message.ok ? "status" : "alert"} className={`w-full text-sm ${message.ok ? "text-[#7fd0c1]" : "text-[#f0a08a]"}`}>{message.text}</p>}
           {!coEditor && !singleton && created && <button type="button" disabled={Boolean(busy)} onClick={() => remove("delete")} className="press min-h-11 border border-[#f0a08a]/40 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0a08a] disabled:opacity-50">Delete</button>}
           {!coEditor && draft && published && <button type="button" disabled={Boolean(busy)} onClick={() => remove("discard")} className="press min-h-11 border border-white/20 px-3 text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-50">Discard</button>}
-          {!coEditor && schema.name === "post" && published && !dirty && !draft && (
-            <Link href={`/admin/posts?insight=${encodeURIComponent(id)}`} className="press inline-flex min-h-11 items-center gap-2 border border-[#4f9d8f] px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7fd0c1]">
-              <PiShareNetwork size={14} aria-hidden="true" />
-              Share to social
-            </Link>
-          )}
           <div className="ml-auto flex gap-2">
             <button type="button" disabled={Boolean(busy) || !dirty} onClick={() => run("save")} className="press min-h-11 border border-white/20 px-4 text-[10px] font-bold uppercase tracking-[0.14em] disabled:opacity-40">{busy === "save" ? "Saving" : "Save draft"}</button>
             {!coEditor && (

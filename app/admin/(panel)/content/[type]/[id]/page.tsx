@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getDocument, newDocument } from "@/lib/cms/server";
 import { CMS_TYPES, HIDDEN_TYPES, SINGLETONS } from "@/lib/cms/types";
 import CmsEditor from "./CmsEditor";
+import WordcraftPreload from "@/components/admin/WordcraftPreload";
 
 export default async function ContentEditPage({
   params,
@@ -21,7 +22,12 @@ export default async function ContentEditPage({
     await requireAdmin("content");
     if (SINGLETONS.has(type)) notFound();
     const doc = newDocument(type, listing ?? null);
-    return <CmsEditor key={doc._id} schema={CMS_TYPES[type]} initial={doc} rev={null} hasPublished={false} hasDraft={false} isNew singleton={false} />;
+    return (
+      <>
+        {type === "post" && <WordcraftPreload />}
+        <CmsEditor key={doc._id} schema={CMS_TYPES[type]} initial={doc} rev={null} hasPublished={false} hasDraft={false} isNew singleton={false} />
+      </>
+    );
   }
 
   const { shared } = await requireItem("content", "content", `${type}:${id}`);
@@ -31,6 +37,9 @@ export default async function ContentEditPage({
   const doc = current ?? { ...newDocument(type, null), _id: id };
 
   return (
+    <>
+    {/* The Word editor is large: fetch it in the background so "Open Word editor" opens at once. */}
+    {type === "post" && <WordcraftPreload />}
     <CmsEditor
       key={`${id}:${current?._rev ?? "new"}`}
       schema={CMS_TYPES[type]}
@@ -42,5 +51,6 @@ export default async function ContentEditPage({
       singleton={SINGLETONS.has(type)}
       coEditor={shared}
     />
+    </>
   );
 }

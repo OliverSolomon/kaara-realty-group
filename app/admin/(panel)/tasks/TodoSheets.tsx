@@ -9,6 +9,7 @@ import { confirmDialog } from "@/components/admin/Dialogs";
 import { PeoplePicker, PropertyPicker } from "@/components/admin/Pickers";
 import Select from "@/components/admin/Select";
 import Sheet from "@/components/admin/Sheet";
+import PromoteActions from "@/components/admin/PromoteActions";
 import { FIELD, LABEL, PRIMARY, SECONDARY, api, checklistFor, checklistProgress, dueLabel, itemDone, listingFor, type ChecklistItem, type TasksData, type Todo } from "./shared";
 
 const toLocalInput = (iso: string | null) => {
@@ -279,6 +280,19 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
         </div>
       )}
       {todo.notes && <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-white/70">{todo.notes}</p>}
+
+      {/* Indexing to-dos (and any to-do linked to a listing) carry the "Get it seen" quick actions. */}
+      {(() => {
+        const ref = todo.propertyId ?? "";
+        const [kind, docId] = ref.includes(":") ? [ref.slice(0, ref.indexOf(":")), ref.slice(ref.indexOf(":") + 1)] : ["property", ref];
+        if (!docId || (kind !== "property" && kind !== "post") || (todo.kind !== "Indexing" && kind !== "property")) return null;
+        const url = todo.notes.match(/https?:\/\/\S+/)?.[0] ?? null;
+        return (
+          <div className="mb-5">
+            <PromoteActions type={kind} id={docId} url={url} onSent={() => { if (todo.kind === "Indexing") void reload(); }} />
+          </div>
+        );
+      })()}
 
       {progress.items.length > 0 && (
         <section className="mb-5">

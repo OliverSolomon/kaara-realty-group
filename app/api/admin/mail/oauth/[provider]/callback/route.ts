@@ -67,7 +67,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
       [senderName, email, email, encryptSecret(tokens.refresh_token), provider, config.imap_host, config.imap_port, config.imap_secure, config.smtp_host, config.smtp_port, config.smtp_secure, admin.email]
     );
     await audit(admin.email, "mail.account_connected", email, { provider });
-    return done("mailConnected=1");
+    // The mailbox page opens on the account just connected.
+    return done(`mailConnected=${encodeURIComponent(email)}`);
   } catch (error) {
     console.error("Mail sign-in failed:", error instanceof Error ? error.message : error);
     return done("mailError=connect");

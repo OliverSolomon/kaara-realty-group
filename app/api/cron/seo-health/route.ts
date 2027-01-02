@@ -14,7 +14,12 @@ async function run(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { report, indexNow } = await runAndRecordSeoHealth("cron");
-  return Response.json({ ...report, indexNow });
+  // Listings and articles that went live but were never sent to search engines become Indexing to-dos.
+  const indexing = await (await import("@/lib/promote")).raiseIndexingTodos().catch((error) => {
+    console.error("Indexing to-dos failed:", error);
+    return { created: 0 };
+  });
+  return Response.json({ ...report, indexNow, indexingTodos: indexing.created });
 }
 
 export const GET = run;

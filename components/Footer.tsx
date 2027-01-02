@@ -9,6 +9,7 @@ import { FaXTwitter } from "react-icons/fa6";
 import { PRIMARY_NAV, SECONDARY_NAV, DEFAULT_CONTACT, telLink } from "@/lib/site";
 import { useLanguage } from "@/context/LanguageContext";
 import { readAttribution } from "@/lib/attribution";
+import { editable } from "@/lib/cmsEditable";
 
 interface FooterProps {
   settings?: {
@@ -30,6 +31,9 @@ interface FooterProps {
     };
   };
 }
+
+const CONTACT = { type: "contactSettings" };
+const GENERAL = { type: "generalSettings" };
 
 export default function Footer({ settings }: FooterProps) {
   const { t } = useLanguage();
@@ -86,7 +90,7 @@ export default function Footer({ settings }: FooterProps) {
             <p className="notranslate font-serif text-xl uppercase tracking-[0.24em] rtl:text-right" translate="no" dir="ltr">
               Kaara <span className="text-white/50">&amp; Co</span>
             </p>
-            <p className="mt-5 max-w-[34ch] text-sm leading-relaxed text-white/50">
+            <p {...(contact?.address ? editable(CONTACT, "address") : {})} className="mt-5 max-w-[34ch] text-sm leading-relaxed text-white/50">
               {contact?.address ||
                 "Property advisory for buyers who want to understand the market before they commit to it."}
             </p>
@@ -95,13 +99,13 @@ export default function Footer({ settings }: FooterProps) {
                 href={`mailto:${agencyEmail}`}
                 className="block text-white/70 transition-colors duration-200 hover:text-[#4f9d8f]"
               >
-                {agencyEmail}
+                <span {...editable(CONTACT, "email")}>{agencyEmail}</span>
               </a>
               <a
                 href={telLink(contact?.phone)}
                 className="block text-white/70 transition-colors duration-200 hover:text-[#4f9d8f]"
               >
-                {contact?.phone || DEFAULT_CONTACT.phone}
+                <span {...editable(CONTACT, "phone")}>{contact?.phone || DEFAULT_CONTACT.phone}</span>
               </a>
             </div>
           </div>
@@ -228,12 +232,12 @@ export default function Footer({ settings }: FooterProps) {
                 <PiSealCheck size={14} aria-hidden="true" />
                 {t("registered_company")}
               </p>
-              <p className="mt-2 text-sm text-white/70">
+              <p className="mt-2 text-sm text-white/70" {...(contact?.registrationName ? editable(CONTACT, "registrationName") : editable(GENERAL, "siteName"))}>
                 {contact?.registrationName || siteName}
               </p>
               {contact?.registrationNumber && (
                 <p className="mt-1 text-sm text-white/45 tabular-nums">
-                  Registration {contact.registrationNumber}
+                  Registration <span {...editable(CONTACT, "registrationNumber")}>{contact.registrationNumber}</span>
                 </p>
               )}
               {contact?.registrationUrl && (
@@ -269,7 +273,7 @@ export default function Footer({ settings }: FooterProps) {
 
         <div className="flex flex-col gap-6 pt-8 text-xs text-white/35 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} {siteName}. {t("all_rights_reserved")}.
+            © {new Date().getFullYear()} <span {...editable(GENERAL, "siteName")}>{siteName}</span>. {t("all_rights_reserved")}.
           </p>
           <div className="flex flex-wrap gap-6">
             <Link href="/contact" className="transition-colors duration-200 hover:text-white/70">

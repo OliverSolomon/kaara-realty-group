@@ -1,4 +1,5 @@
-import { SITE_URL } from "@/lib/seo";
+import { SITE_URL, publicUrl } from "@/lib/seo";
+import { getPool } from "@/lib/db";
 
 /**
  * IndexNow tells Bing (and through it Copilot and ChatGPT search), Yandex, Seznam and Naver that a URL changed, so a new
@@ -55,9 +56,28 @@ export async function submitToIndexNow(urls: string[]): Promise<IndexNowResult> 
     const ok = response.status === 200 || response.status === 202;
     if (ok) console.log(`[indexnow] submitted ${urlList.length} URL(s), status ${response.status}`);
     else console.error(`[indexnow] rejected ${urlList.length} URL(s), status ${response.status}: ${(await response.text()).slice(0, 200)}`);
+    await recordSubmissions(urlList, ok, response.status);
     return { ok, status: response.status, submitted: ok ? urlList.length : 0 };
   } catch (error) {
     console.error("[indexnow] submission failed:", error);
     return { ok: false, status: null, submitted: 0 };
   }
+}
+
+/** A listing's or article's public URL exactly as it is sent and recorded (the sitemap spelling, parsed once). */
+export function pageUrl(type: "property" | "post", slug: string) {
+  return new URL(publicUrl(type === "property" ? `/properties/${slug}` : `/market-insights/${slug}`)).href;
+}
+
+/** Keeps which pages were sent and whether it worked, so unsent listings and articles can be followed up. Never throws. */
+async function recordSubmissions(urls: string[], ok: boolean, status: number) {
+  const pool = getPool();
+  if (!pool || !urls.length) return;
+  await pool
+    .query(
+      `INSERT INTO index_submissions (url, ok, status, submitted_at, via) SELECT u, $2, $3, now(), 'indexnow' FROM unnest($1::text[]) AS u
+       ON CONFLICT (url) DO UPDATE SET ok = EXCLUDED.ok, status = EXCLUDED.status, submitted_at = now(), via = 'indexnow'`,
+      [urls, ok, status]
+    )
+    .catch((error) => console.error("[indexnow] could not record the submission:", error));
 }

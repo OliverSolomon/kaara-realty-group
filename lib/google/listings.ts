@@ -6,6 +6,7 @@ import type { AdListing } from "@/lib/google/adFromListing";
 const fresh = client.withConfig({ useCdn: false });
 
 const FIELDS = `{
+  "id": _id,
   "slug": slug.current,
   title,
   listingType,
@@ -32,4 +33,24 @@ export async function adListings(): Promise<AdListing[]> {
 export async function adListing(slug: string): Promise<AdListing | null> {
   if (!slug) return null;
   return fresh.fetch<AdListing | null>(`*[_type == "property" && slug.current == $slug][0] ${FIELDS}`, { slug });
+}
+
+/** A Market Insights article, for promoting it with a Search ad. */
+export interface AdPost {
+  id: string;
+  slug: string;
+  title: string | null;
+  excerpt: string | null;
+  category: string | null;
+}
+
+const POST_FIELDS = `{ "id": _id, "slug": slug.current, title, excerpt, category }`;
+
+export async function adPosts(): Promise<AdPost[]> {
+  return fresh.fetch<AdPost[]>(`*[_type == "post" && defined(slug.current) && !(_id in path("drafts.**"))] | order(publishedAt desc) ${POST_FIELDS}`);
+}
+
+export async function adPost(slug: string): Promise<AdPost | null> {
+  if (!slug) return null;
+  return fresh.fetch<AdPost | null>(`*[_type == "post" && slug.current == $slug && !(_id in path("drafts.**"))][0] ${POST_FIELDS}`, { slug });
 }

@@ -1,6 +1,6 @@
 import { adminFromRequest, audit, type StaffMember } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/roles";
-import { adDraftFromListing, areaOf, kindLabel } from "@/lib/google/adFromListing";
+import { adDraftFromListing, adDraftFromPost, areaOf, kindLabel } from "@/lib/google/adFromListing";
 import {
   accountInfo,
   addKeywords,
@@ -28,7 +28,7 @@ import {
   type Status,
 } from "@/lib/google/ads";
 import { GoogleApiError, GoogleNotConnected } from "@/lib/google/auth";
-import { adListing, adListings } from "@/lib/google/listings";
+import { adListing, adListings, adPost, adPosts } from "@/lib/google/listings";
 import { getGoogleSettings, toStatus } from "@/lib/google/settings";
 
 export const maxDuration = 60;
@@ -71,8 +71,14 @@ export async function GET(request: Request) {
     return Response.json({ permissions, adGroups, ads, keywords, searchTerms, negatives });
   }
   if (view === "listings") {
-    const listings = (await adListings()).map((p) => ({ slug: p.slug, title: p.title?.trim() || p.slug, area: areaOf(p), kind: kindLabel(p) }));
-    return Response.json({ listings });
+    const [properties, posts] = await Promise.all([adListings(), adPosts().catch(() => [])]);
+    const listings = properties.map((p) => ({ id: p.id, slug: p.slug, title: p.title?.trim() || p.slug, area: areaOf(p), kind: kindLabel(p) }));
+    return Response.json({ listings, posts: posts.map((p) => ({ id: p.id, slug: p.slug, title: p.title?.trim() || p.slug })) });
+  }
+  if (view === "draft" && url.searchParams.get("post")) {
+    const post = await adPost(url.searchParams.get("post") ?? "");
+    if (!post) return Response.json({ error: "That article was not found." }, { status: 404 });
+    return Response.json({ draft: adDraftFromPost(post) });
   }
   if (view === "draft") {
     const listing = await adListing(url.searchParams.get("listing") ?? "");

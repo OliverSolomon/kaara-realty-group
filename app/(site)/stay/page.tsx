@@ -10,6 +10,7 @@ import ViewAllPropertiesButton from "@/components/site/ViewAllPropertiesButton";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ListingGrid from "@/components/site/ListingGrid";
+import { cmsPage, editable } from "@/lib/cmsEditable";
 import EnquiryForm from "@/components/site/EnquiryForm";
 import ContactActions from "@/components/site/ContactActions";
 import AreaConverter from "@/components/site/AreaConverter";
@@ -46,7 +47,7 @@ export default async function StayPage() {
     <>
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage({ type: "stayPage" })}>
         {/* Hero: editorial horizontal, asset left */}
         <section className="mx-auto grid max-w-[1500px] grid-cols-1 items-end gap-12 px-5 pb-20 pt-16 lg:grid-cols-12 lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
           <div className="order-2 lg:order-1 lg:col-span-7">
@@ -67,13 +68,13 @@ export default async function StayPage() {
           </div>
 
           <div className="order-1 lg:order-2 lg:col-span-5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
+            <p {...editable({ type: "stayPage" }, "eyebrow")} className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
               {page?.eyebrow || "Stay"}
             </p>
-            <h1 className="mt-6 font-serif text-4xl leading-[1.08] md:text-5xl">
+            <h1 {...editable({ type: "stayPage" }, "headline")} className="mt-6 font-serif text-4xl leading-[1.08] md:text-5xl">
               {page?.headline || "Short stays in buildings we know well."}
             </h1>
-            <p className="mt-6 max-w-[42ch] text-base leading-relaxed text-white/65">
+            <p {...editable({ type: "stayPage" }, "intro")} className="mt-6 max-w-[42ch] text-base leading-relaxed text-white/65">
               {page?.intro ||
                 "Floor, aspect and nightly rate are stated for every unit. What you see is what you check into."}
             </p>
@@ -90,7 +91,7 @@ export default async function StayPage() {
         <section className="border-t border-white/10 bg-[#0b0819]">
           <div className="mx-auto max-w-[1500px] px-5 py-20 lg:px-10 lg:py-28">
             <div className="mb-14 flex flex-wrap items-baseline justify-between gap-4">
-              <h2 className="font-serif text-3xl leading-tight sm:text-4xl">
+              <h2 {...editable({ type: "stayPage" }, "listingsHeading")} className="font-serif text-3xl leading-tight sm:text-4xl">
                 {page?.listingsHeading || "Available units"}
               </h2>
               <p className="text-sm text-white/45 tabular-nums">
@@ -99,6 +100,7 @@ export default async function StayPage() {
             </div>
 
             <ListingGrid
+              cms={{ type: "stayPage" }}
               listings={items}
               emptyTitle={page?.listingsEmptyTitle || "No short stay units are listed yet"}
               emptyBody={
