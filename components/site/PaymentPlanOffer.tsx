@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PiCheckCircle, PiFileText, PiWarningCircle } from "react-icons/pi";
 import { readAttribution } from "@/lib/attribution";
+import { trackLead } from "@/lib/dataLayer";
 
 const FIELD =
   "w-full border border-white/15 bg-transparent px-4 py-3 text-sm text-[#efebe3] outline-none transition-colors duration-200 placeholder:text-white/35 focus:border-[#4f9d8f]";
@@ -42,6 +43,7 @@ export default function PaymentPlanOffer({ title, slug }: { title?: string; slug
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
+      trackLead("payment_plan", { enquiryKind: "payment_plan", listingRef: slug });
       setStatus("sent");
     } catch (err) {
       setStatus("error");

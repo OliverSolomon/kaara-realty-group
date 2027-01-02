@@ -47,6 +47,7 @@ function FloatingButton({ number, siteUrl, pathname }: WhatsAppButtonProps & { p
 
   return (
     <a
+      data-placement="floating"
       href={whatsappLink(number, message)}
       onClick={(event) =>
         trackWhatsAppClick(event, { number, message, placement: "floating", listingSlug })

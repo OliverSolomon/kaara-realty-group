@@ -21,36 +21,51 @@ const newest = (dates: string[]) => {
   return times.length ? { lastModified: new Date(Math.max(...times)) } : {};
 };
 
+/** The page documents behind the fixed pages, whose edit time is the page's own. */
+const PAGE_TYPES = ['buyPage', 'sellPage', 'stayPage', 'aboutPage', 'contactSettings', 'heroSection', 'secondarySection', 'propertiesSection', 'experienceSection', 'closingSection'];
+const HOME_TYPES = ['heroSection', 'secondarySection', 'propertiesSection', 'experienceSection', 'closingSection'];
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  let properties: { slug: string; _updatedAt: string }[] = [];
+  let properties: { slug: string; listingType?: string; _updatedAt: string }[] = [];
   let insights: { slug: string; _updatedAt: string }[] = [];
+  let pages: { _type: string; _updatedAt: string }[] = [];
   try {
-    [properties, insights] = await Promise.all([
-      client.fetch<{ slug: string; _updatedAt: string }[]>(
-        `*[_type == "property" && defined(slug.current)]{"slug": slug.current, _updatedAt}`
+    [properties, insights, pages] = await Promise.all([
+      client.fetch<{ slug: string; listingType?: string; _updatedAt: string }[]>(
+        `*[_type == "property" && defined(slug.current)]{"slug": slug.current, listingType, _updatedAt}`
       ),
       client.fetch<{ slug: string; _updatedAt: string }[]>(
         `*[_type == "post" && defined(slug.current)]{"slug": slug.current, _updatedAt}`
       ),
+      client.fetch<{ _type: string; _updatedAt: string }[]>(`*[_type in $types]{_type, _updatedAt}`, { types: PAGE_TYPES }),
     ]);
   } catch {
     // A sitemap without listings is better than a build that fails on it.
   }
 
   // Static pages used to carry the request time, which changes on every fetch and teaches Google to ignore lastmod.
-  // Pages that list content take the newest listing or article date; the rest send none.
-  const listings = newest(properties.map((p) => p._updatedAt));
-  const articles = newest(insights.map((p) => p._updatedAt));
+  // Every URL now carries a real content date: a fixed page its own last edit, and a page that lists listings or
+  // articles the newest of that edit and what it lists. Because the daily IndexNow catch-up re-sends every URL whose
+  // lastmod moved in 48 hours, those list pages are re-sent too. A page never edited falls back to the newest edit on
+  // the site, so no URL goes without a date.
+  const dates = (...types: string[]) => pages.filter((p) => types.includes(p._type)).map((p) => p._updatedAt);
+  const ofType = (type: string) => properties.filter((p) => p.listingType === type).map((p) => p._updatedAt);
+  const everything = [...properties, ...insights, ...pages].map((p) => p._updatedAt);
+  const dated = (list: string[]) => {
+    const found = newest(list);
+    return 'lastModified' in found ? found : newest(everything);
+  };
+  const listings = properties.map((p) => p._updatedAt);
 
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: baseUrl, changeFrequency: 'daily' as const, priority: 1, ...listings },
-    { url: `${baseUrl}/properties`, changeFrequency: 'daily' as const, priority: 0.95, ...listings },
-    { url: `${baseUrl}/buy`, changeFrequency: 'daily' as const, priority: 0.9 },
-    { url: `${baseUrl}/sell`, changeFrequency: 'weekly' as const, priority: 0.9 },
-    { url: `${baseUrl}/stay`, changeFrequency: 'weekly' as const, priority: 0.9 },
-    { url: `${baseUrl}/world-of-kaara`, changeFrequency: 'monthly' as const, priority: 0.7 },
-    { url: `${baseUrl}/market-insights`, changeFrequency: 'weekly' as const, priority: 0.7, ...articles },
-    { url: `${baseUrl}/contact`, changeFrequency: 'monthly' as const, priority: 0.6 },
+    { url: baseUrl, changeFrequency: 'daily' as const, priority: 1, ...dated([...listings, ...dates(...HOME_TYPES)]) },
+    { url: `${baseUrl}/properties`, changeFrequency: 'daily' as const, priority: 0.95, ...dated(listings) },
+    { url: `${baseUrl}/buy`, changeFrequency: 'daily' as const, priority: 0.9, ...dated([...ofType('buy'), ...dates('buyPage')]) },
+    { url: `${baseUrl}/sell`, changeFrequency: 'weekly' as const, priority: 0.9, ...dated([...ofType('sell'), ...dates('sellPage')]) },
+    { url: `${baseUrl}/stay`, changeFrequency: 'weekly' as const, priority: 0.9, ...dated([...ofType('stay'), ...dates('stayPage')]) },
+    { url: `${baseUrl}/world-of-kaara`, changeFrequency: 'monthly' as const, priority: 0.7, ...dated(dates('aboutPage')) },
+    { url: `${baseUrl}/market-insights`, changeFrequency: 'weekly' as const, priority: 0.7, ...dated(insights.map((p) => p._updatedAt)) },
+    { url: `${baseUrl}/contact`, changeFrequency: 'monthly' as const, priority: 0.6, ...dated(dates('contactSettings')) },
   ];
 
   return [

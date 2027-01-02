@@ -127,6 +127,30 @@ function socialProfiles(settings?: any): string[] {
   )
 }
 
+/** Opening hours from Studio (Contact Details), as schema.org entries: "Mo-Fr 08:30-17:30". */
+function openingHoursOf(settings?: any): string[] {
+  const DAY = '(Mo|Tu|We|Th|Fr|Sa|Su)'
+  const entry = new RegExp(`^${DAY}(-${DAY})?( ${DAY}(-${DAY})?)* \\d{2}:\\d{2}-\\d{2}:\\d{2}$`)
+  return String(settings?.contact?.openingHours ?? '')
+    .split(/[;,\n]/)
+    .map((part) => part.trim().replace(/\s+/g, ' '))
+    .filter((part) => entry.test(part))
+}
+
+/** The office's map position from Studio, when both numbers are set. */
+function officeGeoOf(settings?: any) {
+  const lat = Number(settings?.contact?.officeLatitude)
+  const lng = Number(settings?.contact?.officeLongitude)
+  if (!settings?.contact?.officeLatitude || !settings?.contact?.officeLongitude || !Number.isFinite(lat) || !Number.isFinite(lng)) return {}
+  return { geo: { '@type': 'GeoCoordinates', latitude: lat, longitude: lng } }
+}
+
+/** Opening hours and map position, for the business entities. */
+function placeDetails(settings?: any) {
+  const hours = openingHoursOf(settings)
+  return { ...(hours.length ? { openingHours: hours } : {}), ...officeGeoOf(settings) }
+}
+
 /** The brand logo uploaded in Studio, or the share card when none is set. */
 function logoOf(settings?: any): string {
   return settings?.brand?.logoPrimary || OG_IMAGE
@@ -162,6 +186,7 @@ export function organizationSchema(settings?: any) {
       addressRegion: 'Nairobi County',
       addressCountry: 'KE',
     },
+    ...placeDetails(settings),
   }
 }
 
@@ -195,6 +220,7 @@ export function realEstateAgentSchema(settings?: any) {
       addressRegion: 'Nairobi County',
       addressCountry: 'KE',
     },
+    ...placeDetails(settings),
     areaServed: [
       { '@type': 'City', name: 'Nairobi' },
       { '@type': 'Country', name: 'Kenya' },

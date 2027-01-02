@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { PiArrowSquareOut, PiCheck, PiGlobe, PiPencilSimple, PiPlus, PiTrash, PiX } from "react-icons/pi";
+import { PiArrowClockwise, PiArrowSquareOut, PiCheck, PiGlobe, PiPencilSimple, PiPlus, PiTrash, PiX } from "react-icons/pi";
 import { AvatarStack } from "@/components/admin/Avatars";
 import { confirmDialog } from "@/components/admin/Dialogs";
 import { PeoplePicker, PropertyPicker } from "@/components/admin/Pickers";
 import Select from "@/components/admin/Select";
 import Sheet from "@/components/admin/Sheet";
 import PromoteActions from "@/components/admin/PromoteActions";
-import { FIELD, LABEL, PRIMARY, SECONDARY, api, checklistFor, checklistProgress, dueLabel, itemDone, listingFor, type ChecklistItem, type TasksData, type Todo } from "./shared";
+import { FIELD, LABEL, PRIMARY, SECONDARY, api, checklistFor, checklistProgress, dueLabel, itemDone, listingFor, templateChanged, templateOf, type ChecklistItem, type TasksData, type Todo } from "./shared";
 
 const toLocalInput = (iso: string | null) => {
   if (!iso) return "";
@@ -55,7 +55,9 @@ export function TodoEditor({ data, initial, onClose, onSaved }: { data: TasksDat
   const [picking, setPicking] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   const category = data.categories.find((item) => item.id === draft.categoryId);
-  const required = checklistFor(category, draft.kind).filter((item) => item.required);
+  // An existing to-do that stays in its category keeps its own checklist; a new or moved one takes the category's current one.
+  const saved = draft.id ? data.todos.find((item) => item.id === draft.id) : undefined;
+  const required = checklistFor(templateOf(saved && saved.categoryId === draft.categoryId ? saved : undefined, category), draft.kind).filter((item) => item.required);
   const isSub = Boolean(draft.parentId);
   const chosen = data.people.filter((person) => draft.assignees.includes(person.email));
 
@@ -215,6 +217,8 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
   const category = data.categories.find((item) => item.id === todo.categoryId);
   const [values, setValues] = useState(todo.checklist);
   const progress = checklistProgress({ ...todo, checklist: values }, category);
+  const template = templateOf(todo, category);
+  const outdated = templateChanged(todo, category);
   const subs = useMemo(() => data.todos.filter((item) => item.parentId === todo.id), [data.todos, todo.id]);
   const people = (emails: string[]) => emails.map((email) => data.people.find((person) => person.email === email) ?? { email, name: email.split("@")[0] });
   const canEdit = !todo.partial;
@@ -224,7 +228,7 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
     setValues((current) => ({ ...current, [key]: value }));
     try {
       const { ready } = await api<{ ready: boolean }>({ op: "checklist", id: todo.id, key, value });
-      if (ready && category?.publishHint && !progress.ready) toast.success("Everything required is in. Ready for the website.", { duration: 6000 });
+      if (ready && template.publishHint && !progress.ready) toast.success("Everything required is in. Ready for the website.", { duration: 6000 });
       void reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "That could not be saved.");
@@ -247,6 +251,17 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
       await api({ op: "delete", id: todo.id });
       toast.success("Deleted");
       onClose();
+      await reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That did not work.");
+    }
+  }
+
+  async function switchToLatest() {
+    if (!(await confirmDialog({ title: "Use the latest checklist?", body: `This to-do switches to the current “${category?.name}” checklist. Answers already given are kept.`, confirmLabel: "Use latest" }))) return;
+    try {
+      await api({ op: "template.latest", id: todo.id });
+      toast.success("Checklist updated");
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "That did not work.");
@@ -294,6 +309,13 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
         );
       })()}
 
+      {outdated && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 border border-white/10 bg-white/[0.03] p-3">
+          <p className="min-w-0 flex-1 text-xs text-white/65">The “{category?.name}” checklist has changed since this to-do was made. It keeps the checklist it started with.</p>
+          {canEdit && <button type="button" onClick={() => void switchToLatest()} className={`${SECONDARY} !min-h-9`}><PiArrowClockwise size={13} aria-hidden="true" /> Use latest</button>}
+        </div>
+      )}
+
       {progress.items.length > 0 && (
         <section className="mb-5">
           <div className="flex items-center justify-between">
@@ -304,7 +326,7 @@ export function TodoDetail({ data, todo, onClose, onEdit, onAddSub, reload }: { 
           <ul className="mt-1 divide-y divide-white/[0.06]">
             {progress.items.map((item) => <ChecklistRow key={item.id} item={item} value={values[item.id]} onChange={(value) => void setItem(item.id, value)} disabled={!canEdit} />)}
           </ul>
-          {category?.publishHint && (
+          {template.publishHint && (
             <div className={`mt-3 flex flex-wrap items-center gap-3 border p-3 ${progress.ready ? "border-[#4f9d8f] bg-[#2e7d6f]/15" : "border-white/10 bg-white/[0.02]"}`}>
               <PiGlobe size={20} aria-hidden="true" className={progress.ready ? "text-[#7fd0c1]" : "text-white/35"} />
               <p className="min-w-0 flex-1 text-sm">{progress.ready ? "Everything required is in. Put this listing on the website?" : `Finish the required items to put this on the website (${progress.required - progress.done} left).`}</p>

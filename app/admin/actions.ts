@@ -117,19 +117,21 @@ export async function createLeadFromClick(form: FormData) {
 
   const { rows } = await db().query<{ id: string }>(
     `WITH click AS (
-       SELECT id, listing_title, listing_slug, listing_type, path, referrer, utm_source, utm_medium, utm_campaign
+       SELECT id, listing_title, listing_slug, listing_type, path, referrer, utm_source, utm_medium, utm_campaign, assigned_to
        FROM lead_events
        WHERE id = $1::bigint AND type = 'whatsapp_click' AND lead_id IS NULL
      ),
      lead AS (
+       -- Whoever the tap was given to keeps it once it is a lead (unless the lead already has someone).
        INSERT INTO leads (name, phone, phone_digits, latest_kind, listing_title, listing_slug, listing_type,
-                          landing_path, referrer, utm_source, utm_medium, utm_campaign)
+                          landing_path, referrer, utm_source, utm_medium, utm_campaign, assigned_to)
        SELECT $2, $3, $4, 'whatsapp', listing_title, listing_slug, listing_type, path, referrer,
-              utm_source, utm_medium, utm_campaign
+              utm_source, utm_medium, utm_campaign, assigned_to
        FROM click
        ON CONFLICT (phone_digits) WHERE phone_digits IS NOT NULL
        DO UPDATE SET
          name = COALESCE(leads.name, EXCLUDED.name),
+         assigned_to = COALESCE(leads.assigned_to, EXCLUDED.assigned_to),
          latest_kind = 'whatsapp',
          listing_title = COALESCE(EXCLUDED.listing_title, leads.listing_title),
          listing_slug = COALESCE(EXCLUDED.listing_slug, leads.listing_slug),
@@ -200,12 +202,15 @@ export async function setClickArchived(form: FormData) {
 
 /** Give a lead, or a WhatsApp tap that is not a lead yet, to one person. They are notified. */
 export async function assignWork(kind: "lead" | "click", id: string, email: string | null) {
-  const admin = await requireAdmin(kind === "lead" ? "leads" : "whatsapp");
+  const area = kind === "lead" ? "leads" : "whatsapp";
+  const admin = await requireAdmin(area);
   const pool = getPool();
   if (!pool) return { ok: false as const, error: "The database is not configured." };
   const { listPeople } = await import("@/lib/people");
   const target = email ? (await listPeople()).find((person) => person.email === email.toLowerCase()) : null;
   if (email && !target) return { ok: false as const, error: "That person cannot sign in." };
+  const { can } = await import("@/lib/auth/roles");
+  if (target && !can(target, area)) return { ok: false as const, error: `${target.name} has no access to ${kind === "lead" ? "Leads" : "WhatsApp Leads"}.` };
   const { rows } = kind === "lead"
     ? await pool.query<{ label: string }>("UPDATE leads SET assigned_to = $2 WHERE id = $1 RETURNING coalesce(name, phone, email, ref) AS label", [id, target?.email ?? null])
     : await pool.query<{ label: string }>("UPDATE lead_events SET assigned_to = $2 WHERE id = $1 AND type = 'whatsapp_click' RETURNING coalesce(listing_title, listing_slug, path, ref) AS label", [id, target?.email ?? null]);
@@ -223,5 +228,6 @@ export async function assignWork(kind: "lead" | "click", id: string, email: stri
     });
   }
   revalidatePath("/admin");
+  if (kind === "lead") revalidatePath(`/admin/leads/${id}`);
   return { ok: true as const };
 }

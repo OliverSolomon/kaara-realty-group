@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const staff = await adminFromRequest(request);
   if (!staff || !can(staff, ["search:edit", "content"])) {
-    return Response.json({ error: "Sending pages to search engines needs Edit on Search, or Content." }, { status: 403 });
+    return Response.json({ error: "Sending pages to search engines needs Edit on SEO & Indexing, or Content access." }, { status: 403 });
   }
   const body = (await request.json().catch(() => ({}))) as { action?: string; type?: string; id?: string };
   if (body.action !== "send" || (body.type !== "property" && body.type !== "post") || !/^[A-Za-z0-9_-]{1,120}$/.test(body.id ?? "")) {

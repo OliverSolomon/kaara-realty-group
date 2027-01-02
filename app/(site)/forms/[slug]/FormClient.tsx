@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Question } from "@/lib/forms";
+import { trackLead } from "@/lib/dataLayer";
 
 const FIELD = "mt-2 w-full border border-white/20 bg-transparent px-4 py-3 text-base text-[#efebe3] outline-none placeholder:text-white/30 focus:border-[#4f9d8f]";
 
@@ -98,6 +99,7 @@ export default function FormClient({ slug, questions, confirmation, source }: { 
         if (data.field) document.getElementById(`block-${data.field}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
+      trackLead(slug);
       setDone(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {

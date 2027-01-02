@@ -2009,6 +2009,26 @@
      "description": "Shown next to the preferred calling time field on enquiry forms"
     },
     {
+     "name": "openingHours",
+     "title": "Opening Hours",
+     "type": "string",
+     "description": "For Google and AI assistants, in this form: Mo-Fr 08:30-17:30, Sa 09:00-13:00 (Mo Tu We Th Fr Sa Su, 24-hour times). Leave empty if viewings are by appointment only."
+    },
+    {
+     "name": "officeLatitude",
+     "title": "Office Map Position: Latitude",
+     "type": "number",
+     "description": "From Google Maps: right-click the office and copy the first number, e.g., -1.2676.",
+     "max": 90
+    },
+    {
+     "name": "officeLongitude",
+     "title": "Office Map Position: Longitude",
+     "type": "number",
+     "description": "The second number, e.g., 36.8108.",
+     "max": 180
+    },
+    {
      "name": "mapUrl",
      "title": "Google Maps Embed URL",
      "type": "url"

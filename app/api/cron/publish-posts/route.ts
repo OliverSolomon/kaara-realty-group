@@ -10,7 +10,8 @@ async function run(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    // The same half-hourly run also sends to-do reminders, so no extra schedule keeps the database awake.
+    // The same half-hourly run (.github/workflows/publish-posts.yml) also sends to-do reminders, so no extra schedule keeps
+    // the database awake. The daily /api/cron/seo-health runs both again as a backstop.
     const [posts, todos] = await Promise.all([publishDue(), sendDueReminders().catch((error) => { console.error("To-do reminders failed:", error); return { reminders: 0 }; })]);
     return Response.json({ ok: true, ...posts, ...todos });
   } catch (error) {

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { PiArrowDown, PiArrowUp, PiPlus, PiSparkle, PiTrash, PiX } from "react-icons/pi";
+import { PiArrowDown, PiArrowUp, PiCamera, PiFilePlus, PiHandshake, PiHouseLine, PiKey, PiListChecks, PiPersonSimpleWalk, PiPlus, PiShieldCheck, PiSparkle, PiTrash, PiX } from "react-icons/pi";
+import type { TodoTemplate } from "@/lib/todoTemplates";
 import Select from "@/components/admin/Select";
 import Sheet from "@/components/admin/Sheet";
 import { confirmDialog } from "@/components/admin/Dialogs";
@@ -17,6 +18,14 @@ const TYPES = [
   { value: "date", label: "Date" },
 ];
 const COLORS = ["#4f9d8f", "#d8c07a", "#7b61ff", "#f0a08a", "#3f6fb5", "#b5654a"];
+const TEMPLATE_ICONS: Record<string, typeof PiListChecks> = {
+  house: PiHouseLine,
+  shield: PiShieldCheck,
+  walk: PiPersonSimpleWalk,
+  camera: PiCamera,
+  handshake: PiHandshake,
+  key: PiKey,
+};
 
 type Draft = Omit<TodoCategory, "id" | "sort"> & { id?: string };
 
@@ -166,9 +175,26 @@ export function CategorySetup({ suggestions, onDone }: { suggestions: Draft[]; o
 }
 
 /** Manage categories later from the To-dos page. */
-export function CategoriesSheet({ open, onOpenChange, categories, onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; categories: TodoCategory[]; onChanged: () => void }) {
+export function CategoriesSheet({ open, onOpenChange, categories, templates = [], onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; categories: TodoCategory[]; templates?: TodoTemplate[]; onChanged: () => void }) {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState<string | null>(null);
+
+  /** A template becomes the team's own category straight away (like a Forms template), then opens for editing. */
+  async function fromTemplate(template: TodoTemplate) {
+    setCreating(template.id);
+    try {
+      const { id, name } = await api<{ id: string; name: string }>({ op: "category.template", template: template.id });
+      toast.success(`“${name}” added. Change anything that does not fit how you work.`);
+      setEditing({ id, name, color: template.color, icon: template.icon, kinds: [...template.kinds], publishHint: template.publishHint, checklist: template.checklist.map((item) => ({ ...item, kinds: [...(item.kinds ?? [])] })) });
+      onChanged();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That template could not be added.");
+    } finally {
+      setCreating(null);
+    }
+  }
+  const blank = () => setEditing({ name: "", color: "#4f9d8f", icon: "tag", kinds: [], checklist: [], publishHint: false });
 
   async function save() {
     if (!editing) return;
@@ -197,16 +223,17 @@ export function CategoriesSheet({ open, onOpenChange, categories, onChanged }: {
       onOpenChange={(next) => { onOpenChange(next); if (!next) setEditing(null); }}
       wide
       title={editing ? (editing.id ? "Edit category" : "New category") : "To-do categories"}
-      description={editing ? undefined : "Each category sets the kinds and checklist new to-dos ask for."}
+      description={editing ? (editing.id ? "Changes apply to new to-dos. Existing to-dos keep the checklist they were made with." : undefined) : "Each category sets the kinds and checklist new to-dos ask for."}
       footer={editing ? (
         <div className="flex gap-2"><button type="button" onClick={() => setEditing(null)} className={SECONDARY}>Back</button><button type="button" disabled={busy || !editing.name.trim()} onClick={save} className={`${PRIMARY} flex-1`}>{busy ? "Saving" : "Save category"}</button></div>
       ) : (
-        <button type="button" onClick={() => setEditing({ name: "", color: "#4f9d8f", icon: "tag", kinds: [], checklist: [], publishHint: false })} className={`${PRIMARY} w-full`}><PiPlus size={14} /> New category</button>
+        <button type="button" onClick={blank} className={`${PRIMARY} w-full`}><PiPlus size={14} /> New category</button>
       )}
     >
       {editing ? (
         <CategoryForm value={editing} onChange={setEditing} />
       ) : (
+        <>
         <ul className="grid gap-2">
           {categories.map((category) => (
             <li key={category.id} className="flex items-center gap-3 border border-white/10 p-3">
@@ -220,6 +247,38 @@ export function CategoriesSheet({ open, onOpenChange, categories, onChanged }: {
             </li>
           ))}
         </ul>
+        {templates.length > 0 && (
+          <section className="mt-6">
+            <h2 className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">Start from a template</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {templates.map((template) => {
+                const Icon = TEMPLATE_ICONS[template.icon] ?? PiListChecks;
+                return (
+                  <li key={template.id}>
+                    <button type="button" disabled={Boolean(creating)} onClick={() => void fromTemplate(template)} className="press flex h-full w-full flex-col gap-3 border border-white/10 bg-white/[0.03] p-4 text-left transition-colors hover:border-[#4f9d8f]/60 disabled:opacity-60">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center" style={{ background: `${template.color}33`, color: template.color }}><Icon size={20} aria-hidden="true" /></span>
+                        {template.kinds.length > 0 && <span className="truncate border border-white/12 px-2 py-0.5 text-[10px] uppercase tracking-[0.1em] text-white/50">{template.kinds.join(" · ")}</span>}
+                      </span>
+                      <span>
+                        <span className="block font-medium">{creating === template.id ? "Adding…" : template.name}</span>
+                        <span className="mt-1 block text-xs leading-relaxed text-white/50">{template.blurb}</span>
+                      </span>
+                      <span className="mt-auto text-[11px] text-white/40">{template.checklist.length} checklist items</span>
+                    </button>
+                  </li>
+                );
+              })}
+              <li>
+                <button type="button" disabled={Boolean(creating)} onClick={blank} className="press flex h-full min-h-40 w-full flex-col items-center justify-center gap-2 border border-dashed border-white/20 text-sm text-white/65 hover:border-white/40">
+                  <PiFilePlus size={24} aria-hidden="true" /> Blank
+                </button>
+              </li>
+            </ul>
+            <p className="mt-3 text-xs text-white/45">A template becomes your own category to rename and edit. Editing a category changes new to-dos only; existing ones keep the checklist they were made with.</p>
+          </section>
+        )}
+        </>
       )}
     </Sheet>
   );

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Montserrat } from "next/font/google";
 import { SanityLive } from "@/sanity/lib/live";
 import JsonLd from "@/components/JsonLd";
+import TapTracking from "@/components/site/TapTracking";
 import { GTM_CONTAINER_ID } from "@/lib/site";
 import { SITE_SETTINGS_QUERY } from "@/sanity/lib/queries";
 import { sanityFetch } from "@/sanity/lib/live";
@@ -139,6 +140,8 @@ export default async function RootLayout({
           </CurrencyProvider>
         </LanguageProvider>
         <AttributionCapture />
+        {/* WhatsApp, phone and email taps as dataLayer events for Tag Manager (lib/dataLayer.ts). */}
+        <TapTracking />
         <WhatsAppButton
           number={siteSettings?.contact?.whatsapp || siteSettings?.socials?.whatsapp}
           siteUrl={SHARE_ORIGIN}

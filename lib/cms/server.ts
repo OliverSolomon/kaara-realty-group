@@ -164,9 +164,9 @@ export async function publishDocument(type: string, id: string, value: Record<st
 export async function discardDraft(type: string, id: string) {
   assertType(type);
   assertId(id);
-  const { published, draft } = await getDocument(type, id);
+  const { draft } = await getDocument(type, id);
   if (!draft) return;
-  if (!published) throw new CmsError("This has never been published. Use Delete to remove it.");
+  // Never published: the draft is all there is, so discarding it removes the item (nothing on the website changes).
   await sanityWriter().delete(`drafts.${id}`);
 }
 

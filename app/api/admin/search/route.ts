@@ -5,7 +5,7 @@ import { areaOf, kindLabel } from "@/lib/google/adFromListing";
 import { adListings } from "@/lib/google/listings";
 import { inspectUrl, listSitemaps, searchPerformance, submitSitemap, deleteSitemap } from "@/lib/google/searchConsole";
 import { getGoogleSettings, toStatus } from "@/lib/google/settings";
-import { indexNowKey, submitToIndexNow } from "@/lib/indexnow";
+import { indexNowKey, lastSubmissions, pageUrl, submitToIndexNow } from "@/lib/indexnow";
 import { recentSeoRuns, runAndRecordSeoHealth } from "@/lib/seoRuns";
 import { SITE_URL, publicUrl } from "@/lib/seo";
 
@@ -23,10 +23,10 @@ async function safe<T>(run: () => Promise<T>): Promise<{ data?: T; error?: strin
   }
 }
 
-/** The Search page: Google performance and Analytics, indexing, and the crawl health check. */
+/** The SEO & Indexing page: Google performance and Analytics, indexing, and the daily site check. */
 export async function GET(request: Request) {
   const staff = await adminFromRequest(request, "search");
-  if (!staff) return Response.json({ error: "You do not have access to Search." }, { status: 403 });
+  if (!staff) return Response.json({ error: "You do not have access to SEO & Indexing." }, { status: 403 });
   const url = new URL(request.url);
   const view = url.searchParams.get("view") ?? "overview";
   const days = Math.min(480, Math.max(7, Number(url.searchParams.get("days")) || 28));
@@ -44,8 +44,11 @@ export async function GET(request: Request) {
 
   if (view === "indexing") {
     const [rows, sitemaps] = await Promise.all([adListings().catch(() => []), safe(() => listSitemaps())]);
-    const listings = rows.map((p) => ({ title: p.title?.trim() || p.slug, ref: `${kindLabel(p)} · ${areaOf(p)}`, url: publicUrl(`/properties/${p.slug}`), updatedAt: p.updatedAt }));
-    return Response.json({ status, sitemaps, listings, sitemapUrl: publicUrl("/sitemap.xml"), indexNow: Boolean(indexNowKey()) });
+    const listings = rows.map((p) => ({ title: p.title?.trim() || p.slug, ref: `${kindLabel(p)} · ${areaOf(p)}`, url: pageUrl("property", p.slug), updatedAt: p.updatedAt }));
+    // When Bing was last told about each listing, from index_submissions (which records URLs spelled as pageUrl does).
+    const sent = await lastSubmissions(listings.map((l) => l.url));
+    const withSent = listings.map((l) => ({ ...l, sentAt: sent.get(l.url)?.at ?? null, sentOk: sent.get(l.url)?.ok ?? null }));
+    return Response.json({ status, sitemaps, listings: withSent, sitemapUrl: publicUrl("/sitemap.xml"), indexNow: Boolean(indexNowKey()) });
   }
 
   if (view === "health") return Response.json({ status, runs: await recentSeoRuns(30) });
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { action?: string; url?: string; urls?: string[] };
   const action = body.action ?? "";
   const staff = await adminFromRequest(request, "search:edit");
-  if (!staff) return Response.json({ error: "This needs Edit on Search." }, { status: 403 });
+  if (!staff) return Response.json({ error: "This needs Edit on SEO & Indexing." }, { status: 403 });
   const sameSite = (u: string | undefined) => {
     try {
       return Boolean(u) && new URL(u!).host === new URL(SITE_URL).host;
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
 
   if (action === "indexnow") {
     const urls = (body.urls ?? []).filter(sameSite).slice(0, 1000);
-    if (!indexNowKey()) return Response.json({ error: "IndexNow is not set up (INDEXNOW_KEY)." }, { status: 400 });
+    if (!indexNowKey()) return Response.json({ error: "Telling Bing isn’t set up on this website yet (the web team needs to add INDEXNOW_KEY)." }, { status: 400 });
     const result = await submitToIndexNow(urls);
     await audit(staff.email, "search.indexnow", null, { urls: urls.length, ok: result.ok });
     return Response.json(result);

@@ -2,6 +2,7 @@ import { adminFromRequest, audit } from "@/lib/auth/admin";
 import { notify } from "@/lib/notify";
 import { listPeople } from "@/lib/people";
 import { canEditTodo, checklistFor, db, itemDone, listCategories, listTodos, type ChecklistItem } from "@/lib/todos";
+import { TODO_TEMPLATES } from "@/lib/todoTemplates";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
   if (!staff) return json({ error: "Unauthorized" }, 401);
   const all = staff.role === "super_admin";
   const [todos, categories, people] = await Promise.all([listTodos(staff.email, all), listCategories(), listPeople()]);
-  return json({ todos, categories, people: people.map(({ email, name, avatarUrl, title }) => ({ email, name, avatarUrl, title })), me: staff.email, canManage: staff.role !== "guest" });
+  return json({ todos, categories, people: people.map(({ email, name, avatarUrl, title }) => ({ email, name, avatarUrl, title })), me: staff.email, canManage: staff.role !== "guest", templates: TODO_TEMPLATES });
 }
 
 export async function POST(request: Request) {
@@ -68,14 +69,18 @@ export async function POST(request: Request) {
         let todoId = id;
         if (id) {
           await db().query(
+            // A to-do keeps the checklist it was made with. Moving it to another category (or into one) takes that category's current checklist.
             `UPDATE todos SET title=$2, notes=$3, category_id=$4, kind=$5, priority=$6, due_at=$7, tags=$8, property_id=$9, property_title=$10, deal_ref=$11,
+               checklist_def = CASE WHEN category_id IS DISTINCT FROM $4 OR (checklist_def IS NULL AND $4::uuid IS NOT NULL) THEN (SELECT c.checklist FROM todo_categories c WHERE c.id = $4) ELSE checklist_def END,
+               publish_hint  = CASE WHEN category_id IS DISTINCT FROM $4 OR (checklist_def IS NULL AND $4::uuid IS NOT NULL) THEN (SELECT c.publish_hint FROM todo_categories c WHERE c.id = $4) ELSE publish_hint END,
                reminded_at = CASE WHEN due_at IS DISTINCT FROM $7 THEN NULL ELSE reminded_at END, updated_at=now() WHERE id=$1`,
             [id, ...values]
           );
         } else {
           const { rows } = await db().query<{ id: string }>(
-            `INSERT INTO todos (title, notes, category_id, kind, priority, due_at, tags, property_id, property_title, deal_ref, parent_id, created_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+            `INSERT INTO todos (title, notes, category_id, kind, priority, due_at, tags, property_id, property_title, deal_ref, parent_id, created_by, checklist_def, publish_hint)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+               (SELECT c.checklist FROM todo_categories c WHERE c.id = $3), (SELECT c.publish_hint FROM todo_categories c WHERE c.id = $3)) RETURNING id`,
             [...values, parentId, me]
           );
           todoId = rows[0].id;
@@ -138,7 +143,7 @@ export async function POST(request: Request) {
         const value = typeof body.value === "string" ? body.value.slice(0, 2000) : typeof body.value === "number" || typeof body.value === "boolean" ? body.value : Array.isArray(body.value) ? body.value.slice(0, 60).map(String) : null;
         await db().query("UPDATE todos SET checklist = jsonb_set(checklist, $2, $3::jsonb, true), updated_at = now() WHERE id = $1", [id, `{${key}}`, JSON.stringify(value)]);
         // Is everything required now done?
-        const { rows } = await db().query("SELECT t.checklist, t.kind, c.checklist AS items FROM todos t LEFT JOIN todo_categories c ON c.id = t.category_id WHERE t.id = $1", [id]);
+        const { rows } = await db().query("SELECT t.checklist, t.kind, COALESCE(t.checklist_def, c.checklist) AS items FROM todos t LEFT JOIN todo_categories c ON c.id = t.category_id WHERE t.id = $1", [id]);
         const items = checklistFor(rows[0]?.items ? { checklist: rows[0].items } as never : undefined, rows[0]?.kind ?? null);
         const ready = items.filter((item) => item.required).every((item) => itemDone(item, rows[0]?.checklist?.[item.id]));
         return json({ ok: true, ready });
@@ -167,6 +172,36 @@ export async function POST(request: Request) {
           [...values, me]
         );
         return json({ ok: true, id: rows[0].id });
+      }
+
+      case "template.latest": {
+        // "Use latest": this to-do takes its category's current checklist. Answers already given are kept.
+        const id = String(body.id ?? "");
+        if (!UUID.test(id) || !(await canEditTodo(me, id, all))) return json({ error: "You cannot change this to-do." }, 403);
+        const { rowCount } = await db().query(
+          `UPDATE todos t SET checklist_def = c.checklist, publish_hint = c.publish_hint, updated_at = now()
+             FROM todo_categories c WHERE c.id = t.category_id AND t.id = $1`,
+          [id]
+        );
+        if (!rowCount) return json({ error: "This to-do has no category to update from." }, 404);
+        return json({ ok: true });
+      }
+
+      case "category.template": {
+        // A starter template becomes the team's own category, which they then edit like any other.
+        if (staff.role === "guest") return json({ error: "Guests cannot change categories." }, 403);
+        const template = TODO_TEMPLATES.find((item) => item.id === body.template);
+        if (!template) return json({ error: "That template does not exist." }, 400);
+        const { rows: taken } = await db().query<{ name: string }>("SELECT name FROM todo_categories");
+        const names = new Set(taken.map((row) => row.name.toLowerCase()));
+        let name = template.name;
+        for (let copy = 2; names.has(name.toLowerCase()); copy++) name = `${template.name} ${copy}`;
+        const { rows } = await db().query<{ id: string }>(
+          "INSERT INTO todo_categories (name, color, icon, kinds, checklist, publish_hint, sort, created_by) VALUES ($1,$2,$3,$4,$5,$6,(SELECT COALESCE(max(sort),0)+1 FROM todo_categories),$7) RETURNING id",
+          [name, template.color, template.icon, template.kinds, JSON.stringify(cleanChecklist(template.checklist)), template.publishHint, me]
+        );
+        await audit(me, "todo.category_created", rows[0].id, { template: template.id });
+        return json({ ok: true, id: rows[0].id, name });
       }
 
       case "category.delete": {

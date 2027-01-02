@@ -62,11 +62,49 @@ export async function unsentItems(): Promise<PromoteItem[]> {
   });
 }
 
+/**
+ * Closes open Indexing to-dos whose page has been sent successfully since the to-do was opened (by any route: publish,
+ * the Sanity webhook, "Send to search engines", the SEO & Indexing page or the daily re-send), or which is no longer
+ * on the website.
+ */
+async function closeSentIndexingTodos(items: PromoteItem[]) {
+  const pool = getPool();
+  // An empty read from Sanity is more likely a fault than an empty website: close nothing then.
+  if (!pool || !items.length) return 0;
+  const { rows: open } = await pool.query<{ id: string; property_id: string; created_at: string }>(
+    "SELECT id, property_id, created_at FROM todos WHERE kind = $1 AND status = 'open'",
+    [INDEXING_KIND]
+  );
+  if (!open.length) return 0;
+  const byKey = new Map(items.map((item) => [`${item.type}:${item.id}`, item]));
+  type Row = { url: string; ok: boolean; submitted_at: string };
+  const { rows } = await pool
+    .query<Row>("SELECT url, ok, submitted_at FROM index_submissions WHERE url = ANY($1)", [items.map((item) => item.url)])
+    .catch(() => ({ rows: [] as Row[] }));
+  const sent = new Map(rows.map((row) => [row.url, row]));
+  const done = open
+    .filter((todo) => {
+      const item = byKey.get(todo.property_id);
+      if (!item) return true;
+      const last = sent.get(item.url);
+      return Boolean(last?.ok && Date.parse(last.submitted_at) >= Date.parse(todo.created_at));
+    })
+    .map((todo) => todo.id);
+  if (!done.length) return 0;
+  await pool.query(
+    "UPDATE todos SET status = 'done', completed_by = 'workspace', completed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND status = 'open'",
+    [done]
+  );
+  return done.length;
+}
+
 /** Opens one to-do per unsent page (never a duplicate of an open one) and tells the people who look after Search. */
 export async function raiseIndexingTodos(items?: PromoteItem[]) {
   const pool = getPool();
   // Without an IndexNow key nothing can be sent, so a to-do would only ask for something impossible.
   if (!pool || !indexNowKey()) return { created: 0 };
+  // The daily run (no items given) first closes to-dos for pages that have since been sent.
+  if (!items) await closeSentIndexingTodos(await publishedItems()).catch((error) => console.error("Closing Indexing to-dos failed:", error));
   const list = items ?? (await unsentItems());
   if (!list.length) return { created: 0 };
   const refs = list.map((item) => `${item.type}:${item.id}`);
@@ -120,7 +158,7 @@ function pagesFor(item: PromoteItem, listingType: string | null) {
 
 /** Sends one page (and the lists it appears on) now, and closes its Indexing to-do when the engines accept it. */
 export async function sendNow(type: PromoteType, id: string, actor: string) {
-  if (!indexNowKey()) throw new Error("Instant indexing is not set up on this site (INDEXNOW_KEY).");
+  if (!indexNowKey()) throw new Error("Telling Bing isn’t set up on this website yet (the web team needs to add INDEXNOW_KEY).");
   const doc = await sanityWriter().fetch<{ _id: string; title: string | null; slug: string | null; listingType: string | null; updatedAt: string } | null>(
     `*[_type == $type && _id == $id][0]{ _id, title, "slug": slug.current, listingType, "updatedAt": _updatedAt }`,
     { type, id }
@@ -145,12 +183,14 @@ export async function closeIndexingTodo(type: PromoteType, id: string, actor: st
  * After a publish from the workspace: tell IndexNow straight away (the Sanity webhook may also do it; a second send is
  * harmless), close any open Indexing to-do on success, and open one at once if the engines could not be told.
  */
-export async function sendAfterPublish(type: string, id: string, doc: Record<string, unknown> | null, actor: string) {
+export async function sendAfterPublish(type: string, id: string, doc: Record<string, unknown> | null, actor: string, previousSlug: string | null = null) {
   if (type !== "property" && type !== "post") return;
   const slug = (doc?.slug as { current?: string } | undefined)?.current;
   if (!slug || !indexNowKey()) return;
   const item: PromoteItem = { type, id, title: String(doc?.title ?? slug), url: pageUrl(type, slug), updatedAt: null };
-  const sent = await submitToIndexNow(pagesFor(item, typeof doc?.listingType === "string" ? doc.listingType : null));
+  // A renamed page's old address goes too, so the engines learn it is gone.
+  const old = previousSlug && previousSlug !== slug ? [pageUrl(type, previousSlug)] : [];
+  const sent = await submitToIndexNow([...pagesFor(item, typeof doc?.listingType === "string" ? doc.listingType : null), ...old]);
   if (sent.ok) await closeIndexingTodo(type, id, actor);
   else await raiseIndexingTodos([item]).catch((error) => console.error("Indexing to-do failed:", error));
 }

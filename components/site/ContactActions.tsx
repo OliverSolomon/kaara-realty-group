@@ -32,7 +32,7 @@ export default function ContactActions({
     "press inline-flex min-h-12 w-full items-center justify-center gap-3 px-7 py-3.5 sm:w-auto text-[10px] font-bold uppercase tracking-[0.25em] transition-colors duration-200";
 
   return (
-    <div className={`flex flex-wrap gap-3 ${className}`}>
+    <div className={`flex flex-wrap gap-3 ${className}`} data-listing-ref={listingSlug || undefined}>
       <a
         data-whatsapp-cta
         href={whatsappLink(contact?.whatsapp, message)}
