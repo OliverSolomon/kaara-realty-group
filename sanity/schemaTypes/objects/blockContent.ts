@@ -9,6 +9,7 @@ import {
   TrendUpwardIcon,
   RemoveIcon,
   HomeIcon,
+  ThLargeIcon,
 } from '@sanity/icons'
 
 /**
@@ -167,6 +168,29 @@ const articleImage = defineArrayMember({
         layout: 'radio',
       },
       initialValue: 'inline',
+    }),
+    // Set by the Word editor when a picture is resized or moved there. Empty means the width above.
+    defineField({
+      name: 'width',
+      title: 'Picture width (% of the text column)',
+      description: 'Leave empty to use the width above. Set by the Word editor when a picture is resized there.',
+      type: 'number',
+      validation: (Rule) => Rule.min(10).max(100),
+    }),
+    defineField({
+      name: 'align',
+      title: 'Picture position',
+      description: 'Only used with a picture width.',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Centred', value: 'center' },
+          { title: 'Left, text beside it', value: 'left' },
+          { title: 'Right, text beside it', value: 'right' },
+          { title: 'Right, on its own line', value: 'end' },
+        ],
+      },
+      hidden: ({ parent }) => !parent?.width,
     }),
   ],
   preview: {
@@ -341,6 +365,52 @@ const sectionDivider = defineArrayMember({
   preview: { prepare: () => ({ title: 'Section break' }) },
 })
 
+/* A table, usually brought in from the Word editor. Plain text cells keep it readable on phones. */
+const articleTable = defineArrayMember({
+  name: 'articleTable',
+  title: 'Table',
+  type: 'object',
+  icon: ThLargeIcon,
+  fields: [
+    defineField({ name: 'headerRow', title: 'First row is a heading', type: 'boolean', initialValue: true }),
+    defineField({
+      name: 'rows',
+      title: 'Rows',
+      type: 'array',
+      of: [
+        defineArrayMember({
+          name: 'tableRow',
+          title: 'Row',
+          type: 'object',
+          fields: [defineField({ name: 'cells', title: 'Cells', type: 'array', of: [defineArrayMember({ type: 'string' })] })],
+          preview: {
+            select: { cells: 'cells' },
+            prepare: ({ cells }) => ({ title: Array.isArray(cells) ? cells.join(' · ') : 'Row' }),
+          },
+        }),
+      ],
+    }),
+  ],
+  preview: {
+    select: { rows: 'rows' },
+    prepare: ({ rows }) => ({ title: `Table, ${Array.isArray(rows) ? rows.length : 0} rows` }),
+  },
+})
+
+/* Colours come from the Word editor and are kept so the article looks as it was written. */
+const textColorAnnotation = defineArrayMember({
+  name: 'textColor',
+  title: 'Text colour',
+  type: 'object',
+  fields: [defineField({ name: 'color', title: 'Colour (#rrggbb)', type: 'string' })],
+})
+const highlightColorAnnotation = defineArrayMember({
+  name: 'highlightColor',
+  title: 'Highlight colour',
+  type: 'object',
+  fields: [defineField({ name: 'color', title: 'Colour (#rrggbb)', type: 'string' })],
+})
+
 /* ──────────────────────────── The editor itself ──────────────────────────── */
 
 export const blockContent = defineType({
@@ -371,11 +441,14 @@ export const blockContent = defineType({
           { title: 'Strikethrough', value: 'strike-through' },
           { title: 'Highlight', value: 'highlight' },
           { title: 'Code', value: 'code' },
+          { title: 'Superscript', value: 'sup' },
+          { title: 'Subscript', value: 'sub' },
         ],
-        annotations: [linkAnnotation, citationAnnotation],
+        annotations: [linkAnnotation, citationAnnotation, textColorAnnotation, highlightColorAnnotation],
       },
     }),
     articleImage,
+    articleTable,
     callout,
     pullQuote,
     statBlock,

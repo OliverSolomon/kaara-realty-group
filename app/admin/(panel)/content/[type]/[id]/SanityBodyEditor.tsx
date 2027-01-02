@@ -35,6 +35,7 @@ const DECORATORS = [
 ];
 const BLOCK_LABELS: Record<string, string> = {
   articleImage: "Image",
+  articleTable: "Table",
   callout: "Callout",
   pullQuote: "Pull quote",
   statBlock: "Figures panel",
@@ -44,10 +45,11 @@ const BLOCK_LABELS: Record<string, string> = {
 };
 
 const schemaDefinition = defineSchema({
-  decorators: [...DECORATORS.map(({ value, title }) => ({ name: value, title })), { name: "highlight", title: "Highlight" }, { name: "code", title: "Code" }],
+  decorators: [...DECORATORS.map(({ value, title }) => ({ name: value, title })), { name: "highlight", title: "Highlight" }, { name: "code", title: "Code" }, { name: "sup", title: "Superscript" }, { name: "sub", title: "Subscript" }],
   styles: STYLES.map(({ value, title }) => ({ name: value, title })),
   lists: [{ name: "bullet", title: "Bulleted list" }, { name: "number", title: "Numbered list" }],
-  annotations: [{ name: "link", title: "Link" }, { name: "citation", title: "Citation" }],
+  // Colours come in from the Word editor and are kept; they are changed there.
+  annotations: [{ name: "link", title: "Link" }, { name: "citation", title: "Citation" }, { name: "textColor", title: "Text colour" }, { name: "highlightColor", title: "Highlight colour" }],
   blockObjects: Object.entries(BLOCK_LABELS).map(([name, title]) => ({ name, title })),
   inlineObjects: [],
 });
@@ -70,19 +72,42 @@ const renderDecorator: RenderDecoratorFunction = ({ value, children }) => {
   if (value === "strike-through") return <s>{children}</s>;
   if (value === "code") return <code className="bg-white/10 px-1 text-[0.9em]">{children}</code>;
   if (value === "highlight") return <mark className="bg-[#d8c07a]/40 text-inherit">{children}</mark>;
+  if (value === "sup") return <sup>{children}</sup>;
+  if (value === "sub") return <sub>{children}</sub>;
   return <>{children}</>;
 };
 
-const renderAnnotation: RenderAnnotationFunction = ({ schemaType, children }) =>
-  schemaType.name === "citation"
+const renderAnnotation: RenderAnnotationFunction = ({ schemaType, value, children }) => {
+  const color = /^#[0-9a-f]{6}$/i.test(String((value as any)?.color ?? "")) ? String((value as any).color) : undefined;
+  if (schemaType.name === "textColor") return <span style={{ color }}>{children}</span>;
+  if (schemaType.name === "highlightColor") return <span style={{ backgroundColor: color ? `${color}66` : undefined }}>{children}</span>;
+  return schemaType.name === "citation"
     ? <span className="border-b border-dotted border-[#d8c07a] text-[#f2e3b5]" title="Citation">{children}</span>
     : <span className="text-[#7fd0c1] underline underline-offset-2">{children}</span>;
+};
 
 const renderBlock: RenderBlockFunction = ({ value, children }) => {
   const block = value as any;
+  if (block._type === "articleTable") {
+    const rows: string[][] = (block.rows ?? []).map((row: any) => row.cells ?? []);
+    return (
+      <div contentEditable={false} className="my-3 select-none overflow-x-auto border border-[#4f9d8f]/50 bg-[#2e7d6f]/10 p-2">
+        <table className="w-full border-collapse text-xs">
+          <tbody>
+            {rows.slice(0, 8).map((cells, r) => (
+              <tr key={r}>{cells.map((cell, c) => <td key={c} className={`border border-white/15 px-2 py-1 ${r === 0 && block.headerRow ? "font-semibold text-[#7fd0c1]" : "text-white/80"}`}>{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+        <span className="mt-1 block text-[11px] text-white/60">Table, {rows.length} row{rows.length === 1 ? "" : "s"}. Change it in the Word editor.</span>
+        <span className="hidden">{children}</span>
+      </div>
+    );
+  }
   if (block._type !== "block") {
     const label = BLOCK_LABELS[block._type] ?? "Rich block";
-    const detail = block.title || block.quote || block.heading || block.caption || block.alt || block.url || "";
+    const sizing = block._type === "articleImage" && block.width ? ` · ${block.width}% wide${block.align ? `, ${block.align}` : ""}` : "";
+    const detail = `${block.title || block.quote || block.heading || block.caption || block.alt || block.url || ""}${sizing}`;
     return (
       <div contentEditable={false} className="my-3 select-none border border-[#4f9d8f]/50 bg-[#2e7d6f]/15 px-3 py-2">
         <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7fd0c1]">{label}</span>
@@ -99,6 +124,7 @@ const renderBlock: RenderBlockFunction = ({ value, children }) => {
       </div>
     );
   }
+  if (["center", "right", "justify"].includes(block.align)) return <div style={{ textAlign: block.align }}>{children}</div>;
   return <>{children}</>;
 };
 

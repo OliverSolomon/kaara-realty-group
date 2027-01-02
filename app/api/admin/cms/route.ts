@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { adminFromRequest, audit } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/roles";
 import { hasAnyShare, isSharedWith } from "@/lib/auth/shares";
@@ -55,6 +56,14 @@ export async function POST(request: Request) {
       case "publish": {
         const doc = await publishDocument(type, id, value, rev);
         await audit(admin.email, "content.published", `${type}:${id}`);
+        // Tell IndexNow once the response is sent. If the engines cannot be told, the page becomes an Indexing
+        // to-do with quick actions straight away instead of waiting for the daily check.
+        if (type === "property" || type === "post") {
+          after(async () => {
+            const { sendAfterPublish } = await import("@/lib/promote");
+            await sendAfterPublish(type, id, doc, admin.email).catch((error) => console.error("Publish-time indexing failed:", error));
+          });
+        }
         return Response.json({ doc });
       }
       case "discard":

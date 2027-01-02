@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { PiArrowLeft, PiMagnifyingGlass, PiPlus } from "react-icons/pi";
 import { listDocuments } from "@/lib/cms/server";
 import { CMS_TYPES, HIDDEN_TYPES, SINGLETONS } from "@/lib/cms/types";
+import WordcraftPreload from "@/components/admin/WordcraftPreload";
 
 const LISTING_TITLES: Record<string, string> = { buy: "Buy listings", sell: "Sell resale units", stay: "Stay short stays" };
 
@@ -36,6 +37,8 @@ export default async function ContentListPage({
 
   return (
     <>
+      {/* Writers usually open an article next: fetch the Word editor in the background. */}
+      {type === "post" && <WordcraftPreload />}
       <Link href="/admin/content" className="inline-flex min-h-11 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#4f9d8f] lg:hidden">
         <PiArrowLeft size={13} aria-hidden="true" />
         Content

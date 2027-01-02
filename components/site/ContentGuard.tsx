@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 /** Form fields and contact links stay usable: visitors still need to type enquiries and copy a phone number or email. */
-const ALLOWED = 'input, textarea, select, [contenteditable="true"], a[href^="mailto:"], a[href^="tel:"], [data-allow-copy]';
+const ALLOWED = 'input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"], a[href^="mailto:"], a[href^="tel:"], [data-allow-copy]';
 
 const allowed = (node: EventTarget | Node | null | undefined) => {
   const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;

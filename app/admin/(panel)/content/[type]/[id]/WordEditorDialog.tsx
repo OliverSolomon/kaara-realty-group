@@ -1,15 +1,38 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Portable Text values follow the CMS schema at runtime. */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { confirmDialog } from "@/components/admin/Dialogs";
 import { WordcraftEditor, type WordcraftEditorRef } from "@gamine/wordcraft-react";
 import { PiArticle, PiCheck, PiTextAa, PiX } from "react-icons/pi";
-import { htmlToPortable, portableToHtml } from "@/lib/cms/portable";
+import { htmlToPortable, portableToHtml, type WordImage } from "@/lib/cms/portable";
 import { uploadAsset } from "@/lib/cms/upload";
 
 const ArticlePreview = dynamic(() => import("./ArticlePreview"), { ssr: false });
+
+const PROJECT = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
+const DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET;
+
+/**
+ * A photo already in the article, as a JPEG data URL Word can show and keep. Fetched from Sanity's own CDN, which
+ * allows any origin, at a size that keeps the document light.
+ */
+async function photoForWord(block: any): Promise<WordImage | null> {
+  const match = String(block.asset?._ref ?? "").match(/^image-([a-f0-9]+)-(\d+)x(\d+)-([a-z0-9]+)$/i);
+  if (!match || !PROJECT || !DATASET) return null;
+  const [, hash, w, h, ext] = match;
+  const response = await fetch(`https://cdn.sanity.io/images/${PROJECT}/${DATASET}/${hash}-${w}x${h}.${ext}?w=1400&fit=max&fm=jpg&q=82`);
+  if (!response.ok) return null;
+  const blob = await response.blob();
+  const src = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return { src, width: Number(w), height: Number(h) };
+}
 
 async function storePastedImage(dataUrl: string) {
   const blob = await (await fetch(dataUrl)).blob();
@@ -49,12 +72,20 @@ export default function WordEditorDialog({ title, value, file, doc, onApply, onC
     }, 1500);
     return () => clearInterval(timer);
   }, [doc, pane, value]);
-  const document = useMemo(
-    () => (file ? { name: file.name, data: file } : { name: "article.html", data: new TextEncoder().encode(portableToHtml(value)) }),
-    // The editor opens one document. Later value changes must not reload it mid-edit.
+  const [document, setDocument] = useState<{ name: string; data: File | Uint8Array } | null>(file ? { name: file.name, data: file } : null);
+
+  // The editor opens one document, with the article's photos as real pictures. Later value changes must not reload it mid-edit.
+  useEffect(() => {
+    if (file) return;
+    let live = true;
+    void portableToHtml(value, photoForWord).then((html) => {
+      if (live) setDocument({ name: "article.html", data: new TextEncoder().encode(html) });
+    });
+    return () => {
+      live = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [file]
-  );
+  }, [file]);
 
   async function apply(close: boolean) {
     const html = ref.current?.getHTML();
@@ -65,7 +96,7 @@ export default function WordEditorDialog({ title, value, file, doc, onApply, onC
       const next = await htmlToPortable(html, value, storePastedImage);
       const kept = new Set(next.filter((block) => block._type !== "block").map((block) => block._key));
       const removed = value.filter((block) => block._type !== "block" && !kept.has(block._key)).length;
-      if (removed && !file && !(await confirmDialog({ title: `${removed} rich block${removed === 1 ? "" : "s"} removed`, body: `An image, callout or similar block was removed. Save without ${removed === 1 ? "it" : "them"}?`, confirmLabel: "Save anyway", danger: true }))) return;
+      if (removed && !file && !(await confirmDialog({ title: `${removed} rich block${removed === 1 ? "" : "s"} removed`, body: `An image, table, callout or similar block was removed. Save without ${removed === 1 ? "it" : "them"}?`, confirmLabel: "Save anyway", danger: true }))) return;
       onApply(next);
       ref.current?.markSaved();
       if (close) onClose();
@@ -108,6 +139,7 @@ export default function WordEditorDialog({ title, value, file, doc, onApply, onC
       </header>
       <div className="flex min-h-0 flex-1">
       <div className={`relative min-h-0 flex-1 ${doc && pane === "article" ? "hidden" : ""} ${doc && pane === "both" ? "lg:max-w-[58%] lg:border-r lg:border-white/10" : ""}`}>
+        {document ? (
         <WordcraftEditor
           ref={ref}
           height="100%"
@@ -121,6 +153,9 @@ export default function WordEditorDialog({ title, value, file, doc, onApply, onC
           loading={<p className="p-8 text-center text-sm text-white/60">Starting the editor. The first time takes a moment.</p>}
           fallback={(failure: Error) => <p className="p-6 text-sm text-[#f0a08a]">The editor could not start: {failure.message}</p>}
         />
+        ) : (
+          <p className="p-8 text-center text-sm text-white/60">Preparing the article and its photos…</p>
+        )}
       </div>
       {doc && pane !== "text" && (
         <aside aria-label="Full article" className={`min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#100b28] px-4 py-5 sm:px-6 ${pane === "both" ? "hidden lg:block" : ""}`}>

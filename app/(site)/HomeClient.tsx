@@ -11,6 +11,14 @@ import SearchOverlay from "@/components/SearchOverlay";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { resolveVideo, type VideoSource } from "@/lib/video";
+import { cmsPage, editable } from "@/lib/cmsEditable";
+
+// Home sections are page singletons: on-page editing saves to these documents.
+const HERO = { type: "heroSection" };
+const SECONDARY = { type: "secondarySection" };
+const PROPERTIES = { type: "propertiesSection" };
+const EXPERIENCE = { type: "experienceSection" };
+const CLOSING = { type: "closingSection" };
 
 
 interface PropertyFilter {
@@ -209,7 +217,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
   );
 
   return (
-    <main className="min-h-screen bg-[#100b28]">
+    <main className="min-h-screen bg-[#100b28]" {...cmsPage(HERO)}>
       <Navbar settings={settings} transparent />
       {/* Custom Toast Notification */}
       <div className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[500] transition-all duration-700 ${toast.show ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'}`}>
@@ -244,10 +252,10 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
 
 
         <div className="absolute top-28 lg:top-36 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start max-w-xl">
-          <h1 className="text-xl lg:text-[1.75rem] font-serif text-white tracking-[0.15em] uppercase leading-tight mb-2">
+          <h1 {...editable(HERO, "title")} className="text-xl lg:text-[1.75rem] font-serif text-white tracking-[0.15em] uppercase leading-tight mb-2">
             {data?.heroVideo?.title || "WHERE DO YOU WANT TO GO?"}
           </h1>
-          <p className="text-[10px] lg:text-[11px] font-sans tracking-[0.2em] text-white/70 font-light uppercase">
+          <p {...editable(HERO, "subtitle")} className="text-[10px] lg:text-[11px] font-sans tracking-[0.2em] text-white/70 font-light uppercase">
             {data?.heroVideo?.subtitle || "Leaders in Luxury Vertical Living • Nairobi"}
           </p>
         </div>
@@ -288,11 +296,11 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
         <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
-           <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
+           <h2 {...editable(SECONDARY, "title")} className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
              {data?.secondaryVideo?.title || "UNRIVALED EXCLUSIVITY"}
            </h2>
            {data?.secondaryVideo?.subtitle && (
-             <p className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light mt-4">{data.secondaryVideo.subtitle}</p>
+             <p {...editable(SECONDARY, "subtitle")} className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light mt-4">{data.secondaryVideo.subtitle}</p>
            )}
         </div>
 
@@ -302,14 +310,14 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
       {/* Property Showcase - copy, filter chips and the grid all come from Sanity */}
       <section className="pt-24 lg:pt-40 pb-24 lg:pb-32 px-4 lg:px-6 bg-[#100B28] text-white">
         <div className="max-w-[1400px] mx-auto flex flex-col items-center mb-16 lg:mb-24 text-center">
-          <p className="font-sans text-[10px] lg:text-[11px] tracking-[0.4em] text-white/60 uppercase mb-4 lg:mb-6 font-bold">{data?.propertiesSection?.subtitle || "Local Experts, Global Reach"}</p>
-          <h2 className="text-2xl lg:text-[2.75rem] font-serif tracking-[0.1em] lg:tracking-[0.2em] uppercase text-white mb-8 lg:mb-12">{data?.propertiesSection?.title || "The Next Move Is Yours"}</h2>
+          <p {...editable(PROPERTIES, "subtitle")} className="font-sans text-[10px] lg:text-[11px] tracking-[0.4em] text-white/60 uppercase mb-4 lg:mb-6 font-bold">{data?.propertiesSection?.subtitle || "Local Experts, Global Reach"}</p>
+          <h2 {...editable(PROPERTIES, "title")} className="text-2xl lg:text-[2.75rem] font-serif tracking-[0.1em] lg:tracking-[0.2em] uppercase text-white mb-8 lg:mb-12">{data?.propertiesSection?.title || "The Next Move Is Yours"}</h2>
 
           <div className="w-[1px] h-12 lg:h-20 bg-white/20 mb-8 lg:mb-12"></div>
 
           {filters.length > 0 && (
             <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 lg:gap-16 text-[10px] lg:text-[11px] font-sans tracking-[0.2em] lg:tracking-[0.3em] uppercase text-white/50 font-bold mb-12 lg:mb-16">
-              {filters.map((filter) => {
+              {filters.map((filter, index) => {
                 const key = filterKey(filter);
                 return (
                   <button
@@ -317,7 +325,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
                     onClick={() => setActiveFilter(key)}
                     className={`min-h-11 border-b-[1.5px] transition-all duration-300 ${activeFilter === key ? 'text-white border-white' : 'border-transparent hover:text-white'}`}
                   >
-                    {filter.label}
+                    <span {...editable(PROPERTIES, `filters.${index}.label`)}>{filter.label}</span>
                   </button>
                 );
               })}
@@ -342,7 +350,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#100B28]/95 via-[#100B28]/20 to-transparent opacity-90 group-hover:opacity-100 transition-opacity duration-700" />
                 <div className="absolute bottom-0 left-0 right-0 p-8 lg:p-12 text-center flex flex-col items-center z-10 transition-transform duration-700">
-                  <h3 className="font-serif text-2xl lg:text-3xl mb-3 lg:mb-4 text-white tracking-[0.05em] uppercase">{property.title}</h3>
+                  <h3 {...editable({ type: "property", id: property._id }, "title")} className="font-serif text-2xl lg:text-3xl mb-3 lg:mb-4 text-white tracking-[0.05em] uppercase">{property.title}</h3>
                   <p className="font-sans text-[10px] lg:text-[9px] tracking-[0.3em] lg:tracking-[0.4em] text-white/70 mb-2 lg:mb-3 uppercase font-bold">
                     {propertyPlace(property)}
                   </p>
@@ -370,7 +378,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#100B28]/95 via-[#100B28]/20 to-transparent opacity-90 group-hover:opacity-100 transition-opacity duration-700" />
                   <div className="absolute bottom-0 left-0 right-0 p-6 lg:p-8 text-center flex flex-col items-center z-10">
-                    <h3 className="font-serif text-xl lg:text-2xl mb-2 text-white tracking-[0.05em] uppercase">{bentoProperty.title}</h3>
+                    <h3 {...editable({ type: "property", id: bentoProperty._id }, "title")} className="font-serif text-xl lg:text-2xl mb-2 text-white tracking-[0.05em] uppercase">{bentoProperty.title}</h3>
                     <p className="font-sans text-[10px] tracking-[0.3em] text-white/70 mb-1.5 uppercase font-bold">
                       {propertyPlace(bentoProperty)}
                     </p>
@@ -410,7 +418,7 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         <div className="mt-12 lg:mt-20 flex justify-center">
            <Link href="/properties">
              <button className="bg-transparent border border-white/40 px-10 py-3.5 lg:px-12 lg:py-4 text-[9px] lg:text-[10px] tracking-[0.3em] lg:tracking-[0.4em] font-sans font-bold hover:bg-white hover:text-[#100B28] transition-all duration-500 rounded-full uppercase">
-               {data?.propertiesSection?.ctaLabel || "View All Listings"}
+               <span {...editable(PROPERTIES, "ctaLabel")}>{data?.propertiesSection?.ctaLabel || "View All Listings"}</span>
              </button>
            </Link>
         </div>
@@ -428,11 +436,11 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
         <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
-            <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
+            <h2 {...editable(EXPERIENCE, "title")} className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] uppercase leading-tight">
               {data?.experienceVideo?.title || "LIVE THE EXTRAORDINARY"}
             </h2>
             {data?.experienceVideo?.subtitle && (
-              <p className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light mt-4">{data.experienceVideo.subtitle}</p>
+              <p {...editable(EXPERIENCE, "subtitle")} className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light mt-4">{data.experienceVideo.subtitle}</p>
             )}
         </div>
 
@@ -451,10 +459,10 @@ export default function HomeClient({ data, settings }: HomeClientProps) {
         <div className="absolute inset-0 bg-[#100B28]/40 z-10" />
         
         <div className="absolute top-24 start-5 end-5 lg:end-auto lg:start-16 z-20 text-start">
-           <h2 className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] mb-4 lg:mb-8 uppercase leading-tight">
+           <h2 {...editable(CLOSING, "title")} className="text-xl lg:text-[2.5rem] font-serif text-white tracking-[0.1em] lg:tracking-[0.2em] mb-4 lg:mb-8 uppercase leading-tight">
              {data?.closingVideo?.title || "88 NAIROBI CONDOMINIUM"}
            </h2>
-           <p className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light">
+           <p {...editable(CLOSING, "subtitle")} className="text-[10px] lg:text-sm tracking-[0.2em] lg:tracking-[0.3em] text-white/80 uppercase font-light">
              {data?.closingVideo?.subtitle || "The Apex of Upper Hill • Handover May 2026"}
            </p>
         </div>

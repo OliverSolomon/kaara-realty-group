@@ -11,6 +11,7 @@ import ViewAllPropertiesButton from "@/components/site/ViewAllPropertiesButton";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ListingGrid from "@/components/site/ListingGrid";
+import { cmsPage, editable } from "@/lib/cmsEditable";
 import ToolsPanel from "@/components/site/ToolsPanel";
 import EnquiryForm from "@/components/site/EnquiryForm";
 import ContactActions from "@/components/site/ContactActions";
@@ -59,17 +60,17 @@ export default async function BuyPage() {
     <>
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage({ type: "buyPage" })}>
         {/* Hero: split, asset on the right */}
         <section className="mx-auto grid max-w-[1500px] grid-cols-1 items-center gap-12 px-5 pb-20 pt-16 lg:grid-cols-12 lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
           <div className="lg:col-span-6">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
+            <p {...editable({ type: "buyPage" }, "eyebrow")} className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
               {page?.eyebrow || "Buy"}
             </p>
-            <h1 className="mt-6 font-serif text-4xl leading-[1.08] md:text-5xl lg:text-6xl">
+            <h1 {...editable({ type: "buyPage" }, "headline")} className="mt-6 font-serif text-4xl leading-[1.08] md:text-5xl lg:text-6xl">
               {page?.headline || "Buy where the developer has already delivered."}
             </h1>
-            <p className="mt-6 max-w-[46ch] text-base leading-relaxed text-white/65">
+            <p {...editable({ type: "buyPage" }, "intro")} className="mt-6 max-w-[46ch] text-base leading-relaxed text-white/65">
               {page?.intro ||
                 "Every listing here comes from a partner with a completed track record, published payment terms and support after handover."}
             </p>
@@ -98,7 +99,7 @@ export default async function BuyPage() {
         {/* Listings */}
         <section className="mx-auto max-w-[1500px] border-t border-white/10 px-5 py-20 lg:px-10 lg:py-28">
           <div className="mb-14 flex flex-wrap items-baseline justify-between gap-4">
-            <h2 className="font-serif text-3xl leading-tight sm:text-4xl">
+            <h2 {...editable({ type: "buyPage" }, "listingsHeading")} className="font-serif text-3xl leading-tight sm:text-4xl">
               {page?.listingsHeading || "Active listings"}
             </h2>
             <p className="text-sm text-white/45 tabular-nums">
@@ -107,6 +108,7 @@ export default async function BuyPage() {
           </div>
 
           <ListingGrid
+            cms={{ type: "buyPage" }}
             listings={items}
             emptyTitle={page?.listingsEmptyTitle || "Nothing is live in this collection right now"}
             emptyBody={

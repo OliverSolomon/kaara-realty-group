@@ -1,11 +1,14 @@
 import ListingCard, { type Listing } from "./ListingCard";
 import Reveal from "./Reveal";
+import { editable, type CmsRef } from "@/lib/cmsEditable";
 
 interface ListingGridProps {
   listings: Listing[];
   emptyTitle: string;
   emptyBody: string;
   className?: string;
+  /** The section page whose empty-state copy this is, so it can be edited on the page. */
+  cms?: CmsRef;
 }
 
 export default function ListingGrid({
@@ -13,12 +16,13 @@ export default function ListingGrid({
   emptyTitle,
   emptyBody,
   className = "",
+  cms,
 }: ListingGridProps) {
   if (!listings?.length) {
     return (
       <div className={`border border-white/10 bg-[#171232] px-8 py-16 text-center ${className}`}>
-        <h3 className="font-serif text-2xl text-[#efebe3]">{emptyTitle}</h3>
-        <p className="mx-auto mt-4 max-w-[52ch] text-sm leading-relaxed text-white/55">{emptyBody}</p>
+        <h3 {...editable(cms, "listingsEmptyTitle")} className="font-serif text-2xl text-[#efebe3]">{emptyTitle}</h3>
+        <p {...editable(cms, "listingsEmptyBody")} className="mx-auto mt-4 max-w-[52ch] text-sm leading-relaxed text-white/55">{emptyBody}</p>
       </div>
     );
   }

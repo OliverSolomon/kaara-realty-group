@@ -2,6 +2,8 @@ import { SITE_SHORT_NAME, publicUrl } from "@/lib/seo";
 
 /** The listing fields a draft ad needs (lib/google/listings.ts reads them from Sanity). */
 export interface AdListing {
+  /** The Sanity document id, so a quick action elsewhere can open the builder on this listing. */
+  id?: string;
   slug: string;
   title: string | null;
   listingType: "buy" | "sell" | "stay" | null;
@@ -208,5 +210,61 @@ export function adDraftFromListing(l: AdListing, brand = SITE_SHORT_NAME) {
     ad: { headlines, descriptions, finalUrl: url.toString(), path1, path2 },
     keywords,
     negatives,
+  };
+}
+
+const CATEGORY_LABEL: Record<string, [string, string]> = {
+  "market-report": ["Market Report", "Market-Report"],
+  "investor-guide": ["Investor Guide", "Investor-Guide"],
+  "neighbourhood-study": ["Neighbourhood Study", "Area-Guide"],
+  "company-note": ["Kaara Insights", "Insights"],
+};
+
+/**
+ * A first draft of a Search ad for a Market Insights article: people searching the question it answers land on it,
+ * then move on to listings. Same limits as listing ads, and staff edit it before anything is created.
+ */
+export function adDraftFromPost(p: { slug: string; title: string | null; excerpt?: string | null; category?: string | null }, brand = SITE_SHORT_NAME) {
+  const title = clean(p.title) || p.slug;
+  const [label, path2] = CATEGORY_LABEL[p.category ?? ""] ?? ["Market Insights", "Insights"];
+  const url = new URL(publicUrl(`/market-insights/${p.slug}`));
+  url.searchParams.set("utm_source", "google");
+  url.searchParams.set("utm_medium", "cpc");
+  url.searchParams.set("utm_campaign", `insight-${p.slug.replace(/\s+/g, "-").toLowerCase()}`.slice(0, 100));
+  const words = title.replace(/[:?!,.]/g, "").split(/\s+/).filter(Boolean);
+  const short = words.slice(0, 5).join(" ");
+  const headlines = unique(
+    [
+      fit(title, 30),
+      fit(short, 30),
+      fit(`Nairobi ${label}`, 30),
+      fit(`Kenya Property ${label}`, 30),
+      "Luxury Real Estate in Kenya",
+      "Read the Full Report",
+      "Talk to a Kaara Advisor",
+      "Clear Prices, Honest Advice",
+      fit(brand, 30),
+      "Browse Vetted Listings",
+    ].filter((h) => h && h.length <= 30),
+  ).slice(0, 15);
+  const descriptions = unique(
+    [
+      clip(p.excerpt || title, 90),
+      clip(`${label} from ${brand}: prices, areas and what to check before you buy in Kenya.`, 90),
+      "Then browse vetted homes with clear asking prices. WhatsApp us for a viewing.",
+    ].filter((d) => d.length >= 25),
+  ).slice(0, 4);
+  const stop = new Set(["the", "a", "an", "to", "of", "in", "before", "you", "your", "and", "for", "what", "how", "on", "is", "why"]);
+  const core = words.map((w) => w.toLowerCase()).filter((w) => !stop.has(w)).slice(0, 4).join(" ");
+  const keywords = unique([core, `${core} nairobi`, `nairobi property ${label.toLowerCase()}`, `kenya real estate ${label.toLowerCase()}`])
+    .filter((k) => k.length > 3)
+    .map((text) => ({ text, matchType: "PHRASE" as const }));
+  return {
+    name: `Insight · ${title}`.slice(0, 120),
+    adGroupName: short.slice(0, 80) || "Insight",
+    dailyBudget: 1000,
+    ad: { headlines, descriptions, finalUrl: url.toString(), path1: "Insights", path2: path2.slice(0, 15) },
+    keywords,
+    negatives: ["jobs", "pdf", "free download", "course", "rent"],
   };
 }

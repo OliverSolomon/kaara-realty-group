@@ -11,6 +11,7 @@ import ViewAllPropertiesButton from "@/components/site/ViewAllPropertiesButton";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ListingGrid from "@/components/site/ListingGrid";
+import { cmsPage, editable } from "@/lib/cmsEditable";
 import EnquiryForm from "@/components/site/EnquiryForm";
 import ContactActions from "@/components/site/ContactActions";
 import ToolsPanel from "@/components/site/ToolsPanel";
@@ -64,7 +65,7 @@ export default async function SellPage() {
     <>
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage({ type: "sellPage" })}>
         {/* Hero: full width band */}
         <section className="relative flex min-h-[62vh] items-end overflow-hidden">
           <Image
@@ -81,13 +82,13 @@ export default async function SellPage() {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#100b28] via-[#100b28]/75 to-[#100b28]/35" />
           <div className="relative mx-auto w-full max-w-[1500px] px-5 pb-16 lg:px-10 lg:pb-20">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
+            <p {...editable({ type: "sellPage" }, "eyebrow")} className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
               {page?.eyebrow || "Sell"}
             </p>
-            <h1 className="mt-6 max-w-[16ch] font-serif text-4xl leading-[1.08] md:text-5xl lg:text-6xl">
+            <h1 {...editable({ type: "sellPage" }, "headline")} className="mt-6 max-w-[16ch] font-serif text-4xl leading-[1.08] md:text-5xl lg:text-6xl">
               {page?.headline || "Resale units, vetted before they are listed."}
             </h1>
-            <p className="mt-6 max-w-[52ch] text-base leading-relaxed text-white/70">
+            <p {...editable({ type: "sellPage" }, "intro")} className="mt-6 max-w-[52ch] text-base leading-relaxed text-white/70">
               {page?.intro ||
                 "Ownership and title are confirmed first. Only then does a unit reach this page."}
             </p>
@@ -121,7 +122,7 @@ export default async function SellPage() {
         <section className="border-t border-white/10 bg-[#0b0819]">
           <div className="mx-auto max-w-[1500px] px-5 py-20 lg:px-10 lg:py-28">
             <div className="mb-14 flex flex-wrap items-baseline justify-between gap-4">
-              <h2 className="font-serif text-3xl leading-tight sm:text-4xl">
+              <h2 {...editable({ type: "sellPage" }, "listingsHeading")} className="font-serif text-3xl leading-tight sm:text-4xl">
                 {page?.listingsHeading || "Available resales"}
               </h2>
               <p className="text-sm text-white/45 tabular-nums">
@@ -130,6 +131,7 @@ export default async function SellPage() {
             </div>
 
             <ListingGrid
+              cms={{ type: "sellPage" }}
               listings={items}
               emptyTitle={page?.listingsEmptyTitle || "No resale units are listed at the moment"}
               emptyBody={

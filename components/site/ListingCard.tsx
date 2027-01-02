@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PiEye, PiSealCheck, PiArrowUpRight } from "react-icons/pi";
 import { Price, useCurrency } from "@/context/CurrencyContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { editable } from "@/lib/cmsEditable";
 import {
   FACING_LABELS,
   PROPERTY_TYPE_LABELS,
@@ -55,6 +56,7 @@ export default function ListingCard({ listing, priority = false }: ListingCardPr
   const { formatPrice } = useCurrency();
   const { t } = useLanguage();
   const isStay = listing.listingType === "stay";
+  const cms = { type: "property", id: listing._id };
 
   const image = listing.imageUrl || placeholderImage(listing.slug || listing._id, 1200, 900);
   const place =
@@ -100,7 +102,7 @@ export default function ListingCard({ listing, priority = false }: ListingCardPr
 
       <div className="flex flex-1 flex-col pt-6">
         <div className="mb-3 flex items-center justify-between gap-4">
-          <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-white/45">
+          <p {...(listing.location ? editable(cms, "location") : {})} className="text-[10px] font-bold uppercase tracking-[0.25em] text-white/45">
             {place || "Nairobi"}
           </p>
           {typeof listing.viewCount === "number" && listing.viewCount > 0 && (
@@ -113,12 +115,12 @@ export default function ListingCard({ listing, priority = false }: ListingCardPr
 
         <h3 className="font-serif text-2xl leading-tight text-[#efebe3]">
           <Link href={`/properties/${listing.slug}`} className="transition-colors duration-200 hover:text-[#4f9d8f]">
-            {listing.title}
+            <span {...editable(cms, "title")}>{listing.title}</span>
           </Link>
         </h3>
 
         {listing.buildingName && listing.buildingName !== listing.title && (
-          <p className="mt-1 text-sm text-white/45">{listing.buildingName}</p>
+          <p {...editable(cms, "buildingName")} className="mt-1 text-sm text-white/45">{listing.buildingName}</p>
         )}
 
         <p className="mt-4 font-serif text-xl text-[#efebe3] tabular-nums">{priceLabel}</p>

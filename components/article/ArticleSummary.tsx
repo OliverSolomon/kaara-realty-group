@@ -1,4 +1,5 @@
 import { Zap, CheckCircle2 } from "lucide-react";
+import { editable, type CmsRef } from "@/lib/cmsEditable";
 
 /**
  * TL;DR and Key Takeaways.
@@ -14,10 +15,13 @@ import { Zap, CheckCircle2 } from "lucide-react";
 interface ArticleSummaryProps {
   tldr?: string;
   keyTakeaways?: string[];
+  /** The article these come from, so signed-in staff can edit them on the page. */
+  cms?: CmsRef | null;
 }
 
-export default function ArticleSummary({ tldr, keyTakeaways }: ArticleSummaryProps) {
-  const takeaways = (keyTakeaways ?? []).filter(Boolean);
+export default function ArticleSummary({ tldr, keyTakeaways, cms }: ArticleSummaryProps) {
+  // Keep each point's place in the saved list, so an on-page edit changes the right one.
+  const takeaways = (keyTakeaways ?? []).map((point, index) => ({ point, index })).filter((item) => item.point);
   if (!tldr && takeaways.length === 0) return null;
 
   return (
@@ -27,7 +31,7 @@ export default function ArticleSummary({ tldr, keyTakeaways }: ArticleSummaryPro
           <p className="summary-label summary-label-accent">
             <Zap size={12} aria-hidden="true" /> TL;DR
           </p>
-          <p className="summary-tldr-text">{tldr}</p>
+          <p {...editable(cms, "tldr")} className="summary-tldr-text">{tldr}</p>
         </section>
       )}
 
@@ -35,10 +39,10 @@ export default function ArticleSummary({ tldr, keyTakeaways }: ArticleSummaryPro
         <section className="summary-takeaways" aria-label="Key takeaways">
           <p className="summary-label">Key takeaways</p>
           <ul className="summary-takeaway-list">
-            {takeaways.map((point, i) => (
-              <li key={i}>
+            {takeaways.map(({ point, index }) => (
+              <li key={index}>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                <span>{point}</span>
+                <span {...editable(cms, `keyTakeaways.${index}`)}>{point}</span>
               </li>
             ))}
           </ul>

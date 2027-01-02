@@ -20,6 +20,7 @@ import {
 } from "@/lib/article";
 import { INSIGHT_CATEGORY_LABELS, placeholderImage } from "@/lib/site";
 import JsonLd from "@/components/JsonLd";
+import { cmsPage, editable } from "@/lib/cmsEditable";
 import {
   graph,
   breadcrumbSchema,
@@ -78,6 +79,8 @@ export default async function InsightPage({ params }: { params: Params }) {
   const readingMinutes =
     insight.readingMinutes || estimateReadingMinutes(content, insight.excerpt ?? "");
 
+  // On-page editing saves to this article (components/SiteEditor.tsx).
+  const cms = { type: "post", id: insight._id as string };
   const published = insight.publishedAt
     ? new Date(insight.publishedAt).toLocaleDateString("en-GB", {
         day: "numeric",
@@ -103,7 +106,7 @@ export default async function InsightPage({ params }: { params: Params }) {
       {hasBody && <ReadingProgress targetId="article-body" />}
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage(cms)}>
         <article>
           <header className="mx-auto max-w-[1500px] px-5 pb-12 pt-16 lg:px-10 lg:pt-24">
             <Link
@@ -112,7 +115,7 @@ export default async function InsightPage({ params }: { params: Params }) {
             >
               Market Insights
             </Link>
-            <h1 className="mt-6 max-w-[24ch] font-serif text-4xl leading-[1.1] md:text-5xl">
+            <h1 {...editable(cms, "title")} className="mt-6 max-w-[24ch] font-serif text-4xl leading-[1.1] md:text-5xl">
               {insight.title}
             </h1>
             <p className="mt-6 text-xs uppercase tracking-[0.18em] text-white/40">
@@ -141,7 +144,7 @@ export default async function InsightPage({ params }: { params: Params }) {
             <div className="mx-auto max-w-[1080px] lg:grid lg:grid-cols-[minmax(0,68ch)_220px] lg:gap-14">
               <div>
                 {insight.excerpt && (
-                  <p className="mb-10 border-s-2 border-[#2e7d6f] ps-6 font-serif text-xl leading-relaxed text-[#efebe3]">
+                  <p {...editable(cms, "excerpt")} className="mb-10 border-s-2 border-[#2e7d6f] ps-6 font-serif text-xl leading-relaxed text-[#efebe3]">
                     {insight.excerpt}
                   </p>
                 )}
@@ -149,6 +152,7 @@ export default async function InsightPage({ params }: { params: Params }) {
                 <ArticleSummary
                   tldr={insight.tldr ?? undefined}
                   keyTakeaways={(insight.keyTakeaways ?? undefined) as string[] | undefined}
+                  cms={cms}
                 />
 
                 {headings.length >= 2 && (

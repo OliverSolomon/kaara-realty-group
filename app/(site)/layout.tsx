@@ -25,6 +25,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import WhatsAppButton from "@/components/site/WhatsAppButton";
 import AttributionCapture from "@/components/site/AttributionCapture";
 import ContentGuard from "@/components/site/ContentGuard";
+import SiteEditor from "@/components/SiteEditor";
 
 const playfair = Playfair_Display({
   variable: "--font-playfair",
@@ -132,6 +133,8 @@ export default async function RootLayout({
           number={siteSettings?.contact?.whatsapp || siteSettings?.socials?.whatsapp}
           siteUrl={SHARE_ORIGIN}
         />
+        {/* Empty for visitors; signed-in staff get the workspace bar and on-page text editing. */}
+        <SiteEditor />
         <SanityLive />
         {(await draftMode()).isEnabled && <VisualEditing />}
       </body>

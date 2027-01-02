@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { PortableText, type PortableTextComponents } from "@portabletext/react";
 import { ArrowUpRight, Info, Lightbulb, AlertTriangle, Sparkles } from "lucide-react";
 import {
@@ -38,6 +39,32 @@ const CALLOUT_STYLES: Record<string, { icon: typeof Info; label: string; modifie
   warning: { icon: AlertTriangle, label: "Caution", modifier: "callout-warning" },
 };
 
+/** Paragraph alignment set in the Word editor. Left is the default and is never stored. */
+const alignOf = (block: unknown): CSSProperties | undefined => {
+  const align = (block as { align?: string } | undefined)?.align;
+  return align === "center" || align === "right" || align === "justify" ? { textAlign: align } : undefined;
+};
+
+/**
+ * A colour from the Word editor, when it is safe on this dark page: text colours too dark or too pale to read
+ * against the navy background follow the article's own ink instead.
+ */
+function safeColor(raw: unknown, forText: boolean) {
+  const hex = String(raw ?? "").trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+  if (!hex) return undefined;
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (forText && light < 0.3) return undefined;
+  return `#${full}`;
+}
+
+/** image-<hash>-<w>x<h>-<ext> carries the picture's real size. */
+const refSize = (ref: unknown) => {
+  const match = String(ref ?? "").match(/-(\d+)x(\d+)-[a-z0-9]+$/i);
+  return match ? { w: Number(match[1]), h: Number(match[2]) } : null;
+};
+
 export default function ArticleBody({ value, className }: ArticleBodyProps) {
   if (!Array.isArray(value) || value.length === 0) return null;
 
@@ -54,23 +81,23 @@ export default function ArticleBody({ value, className }: ArticleBodyProps) {
       normal: ({ value: block, children }) => {
         const isFirst = block?._key === firstParagraphKey;
         return (
-          <p className={isFirst ? "article-lede-paragraph" : undefined}>{children}</p>
+          <p className={isFirst ? "article-lede-paragraph" : undefined} style={alignOf(block)}>{children}</p>
         );
       },
-      lead: ({ children }) => <p className="article-standfirst">{children}</p>,
+      lead: ({ value: block, children }) => <p className="article-standfirst" style={alignOf(block)}>{children}</p>,
       h2: ({ value: block, children }) => (
-        <h2 id={headingIds.get(block?._key ?? "")} className="article-h2">
+        <h2 id={headingIds.get(block?._key ?? "")} className="article-h2" style={alignOf(block)}>
           {children}
         </h2>
       ),
       h3: ({ value: block, children }) => (
-        <h3 id={headingIds.get(block?._key ?? "")} className="article-h3">
+        <h3 id={headingIds.get(block?._key ?? "")} className="article-h3" style={alignOf(block)}>
           {children}
         </h3>
       ),
-      h4: ({ children }) => <h4 className="article-h4">{children}</h4>,
-      blockquote: ({ children }) => (
-        <blockquote className="article-blockquote">{children}</blockquote>
+      h4: ({ value: block, children }) => <h4 className="article-h4" style={alignOf(block)}>{children}</h4>,
+      blockquote: ({ value: block, children }) => (
+        <blockquote className="article-blockquote" style={alignOf(block)}>{children}</blockquote>
       ),
     },
 
@@ -81,6 +108,20 @@ export default function ArticleBody({ value, className }: ArticleBodyProps) {
       "strike-through": ({ children }) => <s>{children}</s>,
       code: ({ children }) => <code className="article-code">{children}</code>,
       highlight: ({ children }) => <mark className="article-highlight">{children}</mark>,
+      sup: ({ children }) => <sup className="article-sup">{children}</sup>,
+      sub: ({ children }) => <sub className="article-sub">{children}</sub>,
+      textColor: ({ value: mark, children }) => {
+        const color = safeColor(mark?.color, true);
+        return color ? <span style={{ color }}>{children}</span> : <>{children}</>;
+      },
+      highlightColor: ({ value: mark, children }) => {
+        const color = safeColor(mark?.color, false);
+        return (
+          <mark className="article-highlight" style={color ? ({ "--article-highlight": color } as CSSProperties) : undefined}>
+            {children}
+          </mark>
+        );
+      },
 
       /**
        * Links are deliberately obvious: accent-coloured AND underlined, never
@@ -147,6 +188,31 @@ export default function ArticleBody({ value, className }: ArticleBodyProps) {
         const url = node?.url as string | undefined;
         if (!url) return null;
         const layout = (node?.layout as string) || "inline";
+        const width = Number(node?.width);
+        const pct = Number.isFinite(width) && width >= 10 && width < 100 ? Math.round(width) : null;
+        const size = refSize((node?.asset as { _ref?: string } | undefined)?._ref);
+        // A picture sized or placed in the Word editor keeps its own shape, width and position.
+        if (pct && size) {
+          const align = ["left", "right", "end"].includes(node?.align as string) ? (node.align as string) : "center";
+          return (
+            <figure className={`article-figure-sized is-${align}`} style={{ width: `${pct}%` }}>
+              <Image
+                src={url}
+                alt={(node?.alt as string) || ""}
+                width={size.w}
+                height={size.h}
+                sizes={`(max-width: 768px) ${Math.max(pct, 60)}vw, ${Math.round((800 * pct) / 100)}px`}
+                className="article-media-placeholder h-auto w-full"
+              />
+              {(node?.caption || node?.credit) && (
+                <figcaption className="article-figcaption">
+                  {node?.caption as string}
+                  {node?.credit ? <span className="article-credit"> — {node.credit as string}</span> : null}
+                </figcaption>
+              )}
+            </figure>
+          );
+        }
         const wrap =
           layout === "full"
             ? "article-figure-full"
@@ -173,6 +239,30 @@ export default function ArticleBody({ value, className }: ArticleBodyProps) {
               </figcaption>
             )}
           </figure>
+        );
+      },
+
+      articleTable: ({ value: node }) => {
+        const rows: string[][] = (Array.isArray(node?.rows) ? node.rows : []).map((row: { cells?: unknown }) =>
+          Array.isArray(row?.cells) ? row.cells.map((cell) => String(cell ?? "")) : []
+        );
+        if (!rows.length) return null;
+        const [head, ...rest] = node?.headerRow ? rows : [null, ...rows];
+        return (
+          <div className="article-table" role="region" aria-label="Table" tabIndex={0}>
+            <table>
+              {head && (
+                <thead>
+                  <tr>{head.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr>
+                </thead>
+              )}
+              <tbody>
+                {(rest as string[][]).map((cells, r) => (
+                  <tr key={r}>{cells.map((cell, c) => <td key={c}>{cell}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         );
       },
 
