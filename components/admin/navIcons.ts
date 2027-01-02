@@ -1,0 +1,48 @@
+import type { IconType } from "react-icons";
+import {
+  PiAddressBook,
+  PiBell,
+  PiBuildings,
+  PiCalendarCheck,
+  PiCalendarDots,
+  PiClipboardText,
+  PiEnvelopeSimple,
+  PiFiles,
+  PiGoogleLogo,
+  PiImages,
+  PiMagnifyingGlass,
+  PiMegaphone,
+  PiNewspaper,
+  PiPaintBrush,
+  PiPlugs,
+  PiShareNetwork,
+  PiSlidersHorizontal,
+  PiUserCircle,
+  PiUsersThree,
+  PiWhatsappLogo,
+} from "react-icons/pi";
+import type { NavIcon } from "@/app/admin/(panel)/nav";
+
+/** One icon per workspace page, shared by the sidebar and the phone's More sheet. */
+export const NAV_ICONS: Record<NavIcon, IconType> = {
+  leads: PiAddressBook,
+  whatsapp: PiWhatsappLogo,
+  mail: PiEnvelopeSimple,
+  tasks: PiCalendarCheck,
+  shared: PiShareNetwork,
+  forms: PiClipboardText,
+  listings: PiBuildings,
+  content: PiFiles,
+  blog: PiNewspaper,
+  library: PiImages,
+  settings: PiSlidersHorizontal,
+  posts: PiCalendarDots,
+  design: PiPaintBrush,
+  search: PiMagnifyingGlass,
+  ads: PiMegaphone,
+  google: PiGoogleLogo,
+  team: PiUsersThree,
+  integrations: PiPlugs,
+  notifications: PiBell,
+  account: PiUserCircle,
+};
