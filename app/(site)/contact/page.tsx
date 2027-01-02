@@ -8,6 +8,9 @@ import EnquiryForm from "@/components/site/EnquiryForm";
 import ContactActions from "@/components/site/ContactActions";
 import { DEFAULT_CONTACT, telLink } from "@/lib/site";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { cmsPage, editable } from "@/lib/cmsEditable";
+
+const CONTACT = { type: "contactSettings" };
 
 export const metadata: Metadata = resolveMeta({
   title: "Contact | Kaara & Co Realty Group",
@@ -25,23 +28,27 @@ export default async function ContactPage() {
     {
       Icon: PiEnvelopeSimple,
       label: "Email",
+      path: "email",
       value: contact?.email || DEFAULT_CONTACT.email,
       href: `mailto:${contact?.email || DEFAULT_CONTACT.email}`,
     },
     {
       Icon: PiPhone,
       label: "Phone",
+      path: "phone",
       value: contact?.phone || DEFAULT_CONTACT.phone,
       href: telLink(contact?.phone),
     },
     {
       Icon: PiClock,
       label: "When we call",
+      path: "callingHours",
       value: contact?.callingHours || DEFAULT_CONTACT.callingHours,
     },
     {
       Icon: PiMapPin,
       label: "Office",
+      path: "address",
       value: contact?.address || "Nairobi, Kenya",
     },
   ];
@@ -50,7 +57,7 @@ export default async function ContactPage() {
     <>
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage(CONTACT)}>
         <section className="mx-auto max-w-[1500px] px-5 pb-16 pt-16 lg:px-10 lg:pb-20 lg:pt-24">
           <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">Contact</p>
           <h1 className="mt-6 max-w-[18ch] font-serif text-4xl leading-[1.08] md:text-5xl lg:text-6xl">
@@ -65,7 +72,7 @@ export default async function ContactPage() {
 
         <section className="mx-auto max-w-[1500px] border-t border-white/10 px-5 py-16 lg:px-10 lg:py-20">
           <dl className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
-            {details.map(({ Icon, label, value, href }) => (
+            {details.map(({ Icon, label, value, href, path }) => (
               <div key={label}>
                 <dt className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
                   <Icon size={15} aria-hidden="true" />
@@ -74,10 +81,10 @@ export default async function ContactPage() {
                 <dd className="mt-3 text-sm leading-relaxed text-white/75">
                   {href ? (
                     <a href={href} className="transition-colors duration-200 hover:text-[#4f9d8f]">
-                      {value}
+                      <span {...editable(CONTACT, path)}>{value}</span>
                     </a>
                   ) : (
-                    value
+                    <span {...editable(CONTACT, path)}>{value}</span>
                   )}
                 </dd>
               </div>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
+import { editable } from "@/lib/cmsEditable";
 
 export interface Testimonial {
   _id: string;
@@ -58,7 +59,7 @@ export default function Testimonials({ testimonials, className = "" }: Testimoni
       <div aria-live="polite" className="min-h-[220px]">
         <blockquote key={current._id} className="reveal" data-visible="true">
           <p className="max-w-[24ch] font-serif text-3xl leading-[1.25] text-[#efebe3] sm:max-w-[30ch] sm:text-4xl">
-            “{current.quote}”
+            “<span {...editable({ type: "testimonial", id: current._id }, "quote")}>{current.quote}</span>”
           </p>
           <footer className="mt-8 flex items-center gap-4">
             {current.portraitUrl && (
@@ -74,9 +75,9 @@ export default function Testimonials({ testimonials, className = "" }: Testimoni
             )}
             <span className="text-sm leading-relaxed text-white/60">
               <span className="block font-bold uppercase tracking-[0.2em] text-[#efebe3] text-[11px]">
-                {current.name}
+                <span {...editable({ type: "testimonial", id: current._id }, "name")}>{current.name}</span>
               </span>
-              {current.role}
+              <span {...editable({ type: "testimonial", id: current._id }, "role")}>{current.role}</span>
             </span>
           </footer>
         </blockquote>

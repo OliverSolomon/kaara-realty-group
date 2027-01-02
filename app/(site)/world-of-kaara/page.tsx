@@ -18,6 +18,10 @@ import Reveal from "@/components/site/Reveal";
 import { placeholderImage } from "@/lib/site";
 import { sanityImage } from "@/lib/sanityImage";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { cmsPage, editable } from "@/lib/cmsEditable";
+
+// The page copy lives in the aboutPage singleton; on-page editing saves there.
+const ABOUT = { type: "aboutPage" };
 
 export const metadata: Metadata = resolveMeta({
   title: "World of Kaara | Kaara & Co Realty Group",
@@ -94,7 +98,8 @@ export default async function WorldOfKaaraPage() {
   const partners: Developer[] = picked.length
     ? picked
     : ((developers ?? []) as unknown as Developer[]);
-  const gallery = ((about?.gallery || []) as GalleryItem[]).filter((item) => Boolean(item?.url));
+  // Each photo keeps its place in the saved list, so editing a caption on the page changes the right one.
+  const gallery = ((about?.gallery || []) as GalleryItem[]).map((item, _index) => ({ ...item, _index })).filter((item) => Boolean(item?.url));
   // Honour the crop and focal point set in the Studio.
   const hero = sanityImage({
     url: about?.heroImageUrl || placeholderImage("kaara-world-nairobi-city-morning", 2400, 1350),
@@ -113,7 +118,7 @@ export default async function WorldOfKaaraPage() {
     <>
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage(ABOUT)}>
         {/* Hero. The photograph now sits at the very top, full width, with the
             headline set over it. It used to be a separate banner below the
             text, cropped to a thin strip that cut through the subject. */}
@@ -133,13 +138,13 @@ export default async function WorldOfKaaraPage() {
             className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,#100b28_0%,rgba(16,11,40,0.82)_28%,rgba(16,11,40,0.35)_60%,rgba(16,11,40,0.15)_100%)]"
           />
           <div className="mx-auto w-full max-w-[1500px] px-5 pb-12 pt-28 sm:pb-14 sm:pt-32 lg:px-10 lg:pb-20">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#6fc2b3]">
+            <p {...editable(ABOUT, "eyebrow")} className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#6fc2b3]">
               {eyebrow}
             </p>
-            <h1 className="mt-5 max-w-[18ch] font-serif text-[2rem] leading-[1.1] text-white min-[380px]:text-4xl md:text-5xl lg:text-6xl">
+            <h1 {...editable(ABOUT, "headline")} className="mt-5 max-w-[18ch] font-serif text-[2rem] leading-[1.1] text-white min-[380px]:text-4xl md:text-5xl lg:text-6xl">
               {headline}
             </h1>
-            <p className="mt-5 max-w-[58ch] text-[15px] leading-relaxed text-white/80 sm:text-base">{standfirst}</p>
+            <p {...editable(ABOUT, "standfirst")} className="mt-5 max-w-[58ch] text-[15px] leading-relaxed text-white/80 sm:text-base">{standfirst}</p>
           </div>
         </section>
 
@@ -164,7 +169,7 @@ export default async function WorldOfKaaraPage() {
           )}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-4">
-              <h2 className="font-serif text-3xl leading-tight sm:text-4xl lg:sticky lg:top-28">
+              <h2 {...editable(ABOUT, "storyHeading")} className="font-serif text-3xl leading-tight sm:text-4xl lg:sticky lg:top-28">
                 {storyHeading}
               </h2>
             </div>
@@ -202,10 +207,10 @@ export default async function WorldOfKaaraPage() {
             </>
           )}
           <div className="relative mx-auto max-w-[1500px] px-5 py-24 lg:px-10 lg:py-32">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
+            <p {...editable(ABOUT, "missionEyebrow")} className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4f9d8f]">
               {missionEyebrow}
             </p>
-            <p className="mt-8 max-w-[16ch] font-serif text-4xl leading-[1.15] sm:text-5xl lg:text-6xl">
+            <p {...editable(ABOUT, "mission")} className="mt-8 max-w-[16ch] font-serif text-4xl leading-[1.15] sm:text-5xl lg:text-6xl">
               {mission}
             </p>
           </div>
@@ -213,7 +218,7 @@ export default async function WorldOfKaaraPage() {
 
         {/* Commitments */}
         <section className="mx-auto max-w-[1500px] px-5 py-20 lg:px-10 lg:py-28">
-          <h2 className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
+          <h2 {...editable(ABOUT, "commitmentsHeading")} className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
             {commitmentsHeading}
           </h2>
 
@@ -221,13 +226,13 @@ export default async function WorldOfKaaraPage() {
             {commitments.map((item: (typeof commitments)[number], i: number) => (
               <Reveal key={item?.label || i} index={i} className="bg-[#100b28]">
                 <div className="flex h-full flex-col p-8 lg:p-10">
-                  <p className="font-serif text-4xl leading-none text-[#efebe3] tabular-nums">
+                  <p {...(about?.commitments?.length ? editable(ABOUT, `commitments.${i}.value`) : {})} className="font-serif text-4xl leading-none text-[#efebe3] tabular-nums">
                     {item?.value}
                   </p>
-                  <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.22em] text-[#4f9d8f]">
+                  <p {...(about?.commitments?.length ? editable(ABOUT, `commitments.${i}.label`) : {})} className="mt-4 text-[10px] font-bold uppercase tracking-[0.22em] text-[#4f9d8f]">
                     {item?.label}
                   </p>
-                  <p className="mt-5 text-sm leading-relaxed text-white/60">{item?.detail}</p>
+                  <p {...(about?.commitments?.length ? editable(ABOUT, `commitments.${i}.detail`) : {})} className="mt-5 text-sm leading-relaxed text-white/60">{item?.detail}</p>
                 </div>
               </Reveal>
             ))}
@@ -238,16 +243,16 @@ export default async function WorldOfKaaraPage() {
         {gallery.length > 0 && (
           <section className="border-t border-white/10 bg-[#0b0819]">
             <div className="mx-auto max-w-[1500px] px-5 py-20 lg:px-10 lg:py-28">
-              <h2 className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
+              <h2 {...editable(ABOUT, "galleryHeading")} className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
                 {about?.galleryHeading || "Inside the work"}
               </h2>
               {about?.galleryIntro && (
-                <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-white/60">
+                <p {...editable(ABOUT, "galleryIntro")} className="mt-4 max-w-[58ch] text-sm leading-relaxed text-white/60">
                   {about.galleryIntro}
                 </p>
               )}
               <ul className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {gallery.map((item: GalleryItem, i: number) => (
+                {gallery.map((item: GalleryItem & { _index: number }, i: number) => (
                   <Reveal as="li" key={item.url || i} index={i}>
                     <figure>
                       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#171232]">
@@ -260,7 +265,7 @@ export default async function WorldOfKaaraPage() {
                         />
                       </div>
                       {item.caption && (
-                        <figcaption className="mt-3 text-xs leading-relaxed text-white/45">
+                        <figcaption {...editable(ABOUT, `gallery.${item._index}.caption`)} className="mt-3 text-xs leading-relaxed text-white/45">
                           {item.caption}
                         </figcaption>
                       )}
@@ -277,7 +282,7 @@ export default async function WorldOfKaaraPage() {
           <section className="border-t border-white/10 bg-[#0b0819]">
             <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-12 px-5 py-20 lg:grid-cols-12 lg:gap-16 lg:px-10 lg:py-28">
               <div className="lg:col-span-4">
-                <h2 className="font-serif text-3xl leading-tight sm:text-4xl">
+                <h2 {...editable(ABOUT, "testimonialsHeading")} className="font-serif text-3xl leading-tight sm:text-4xl">
                   {about?.testimonialsHeading || "From the people we have worked with"}
                 </h2>
               </div>
@@ -291,11 +296,11 @@ export default async function WorldOfKaaraPage() {
         {/* Partners */}
         {partners.length > 0 && (
           <section className="mx-auto max-w-[1500px] border-t border-white/10 px-5 py-16 sm:py-20 lg:px-10 lg:py-28">
-            <h2 className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
+            <h2 {...editable(ABOUT, "partnersHeading")} className="max-w-[20ch] font-serif text-3xl leading-tight sm:text-4xl">
               {about?.partnersHeading || "Developers we represent"}
             </h2>
             {about?.partnersIntro && (
-              <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-white/60">
+              <p {...editable(ABOUT, "partnersIntro")} className="mt-4 max-w-[58ch] text-sm leading-relaxed text-white/60">
                 {about.partnersIntro}
               </p>
             )}
@@ -307,10 +312,10 @@ export default async function WorldOfKaaraPage() {
         <section className="border-t border-white/10 bg-[#0b0819]">
           <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-14 px-5 py-20 lg:grid-cols-12 lg:gap-16 lg:px-10 lg:py-28">
             <div className="lg:col-span-5">
-              <h2 className="max-w-[18ch] font-serif text-3xl leading-tight sm:text-4xl">
+              <h2 {...editable(ABOUT, "ctaHeading")} className="max-w-[18ch] font-serif text-3xl leading-tight sm:text-4xl">
                 {about?.ctaHeading || "Start with a conversation, not a listing"}
               </h2>
-              <p className="mt-5 max-w-[48ch] text-sm leading-relaxed text-white/60">
+              <p {...editable(ABOUT, "ctaBody")} className="mt-5 max-w-[48ch] text-sm leading-relaxed text-white/60">
                 {about?.ctaBody ||
                   "Book a virtual tour of a specific building, or an investment consultation if you are still working out where your money should go."}
               </p>
@@ -318,7 +323,7 @@ export default async function WorldOfKaaraPage() {
                 href={about?.ctaLinkHref || "/market-insights"}
                 className="press mt-8 inline-block text-[10px] font-bold uppercase tracking-[0.25em] text-[#4f9d8f] underline underline-offset-4"
               >
-                {about?.ctaLinkLabel || "Read our market insights"}
+                <span {...editable(ABOUT, "ctaLinkLabel")}>{about?.ctaLinkLabel || "Read our market insights"}</span>
               </Link>
             </div>
             <div className="lg:col-span-7">

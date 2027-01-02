@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import Reveal from "@/components/site/Reveal";
 import { INSIGHT_CATEGORY_LABELS, placeholderImage } from "@/lib/site";
 import { resolveMeta, shareImage } from "@/lib/seo";
+import { editable } from "@/lib/cmsEditable";
 
 export const metadata: Metadata = resolveMeta({
   title: "Market Insights | Kaara & Co Realty Group",
@@ -83,13 +84,13 @@ export default async function MarketInsightsPage() {
                     <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#4f9d8f]">
                       {INSIGHT_CATEGORY_LABELS[lead.category as string] || "Market report"}
                     </p>
-                    <h2 className="mt-4 max-w-[22ch] font-serif text-3xl leading-tight transition-colors duration-200 group-hover:text-[#4f9d8f] sm:text-4xl">
+                    <h2 className="mt-4 max-w-[22ch] font-serif text-3xl leading-tight transition-colors duration-200 group-hover:text-[#4f9d8f] sm:text-4xl" {...editable({ type: "post", id: lead._id }, "title")}>
                       {lead.title}
                     </h2>
                   </div>
                   <div className="lg:col-span-5">
                     {lead.excerpt && (
-                      <p className="max-w-[58ch] text-sm leading-relaxed text-white/60">
+                      <p {...editable({ type: "post", id: lead._id }, "excerpt")} className="max-w-[58ch] text-sm leading-relaxed text-white/60">
                         {lead.excerpt}
                       </p>
                     )}
@@ -128,11 +129,11 @@ export default async function MarketInsightsPage() {
                           <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#4f9d8f]">
                             {INSIGHT_CATEGORY_LABELS[insight.category as string] || "Market report"}
                           </p>
-                          <h3 className="mt-3 max-w-[28ch] font-serif text-2xl leading-snug transition-colors duration-200 group-hover:text-[#4f9d8f]">
+                          <h3 className="mt-3 max-w-[28ch] font-serif text-2xl leading-snug transition-colors duration-200 group-hover:text-[#4f9d8f]" {...editable({ type: "post", id: insight._id }, "title")}>
                             {insight.title}
                           </h3>
                           {insight.excerpt && (
-                            <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-white/55">
+                            <p {...editable({ type: "post", id: insight._id }, "excerpt")} className="mt-3 max-w-[62ch] text-sm leading-relaxed text-white/55">
                               {insight.excerpt}
                             </p>
                           )}

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { PortableText, type PortableTextBlock } from "@portabletext/react";
+import { cmsPage, editable } from "@/lib/cmsEditable";
 import {
   PiArrowLeft,
   PiCaretLeft,
@@ -69,6 +70,8 @@ export default function PropertyDetailClient({ property }: { property: Property 
 
   const settings = property?.siteSettings;
   const isStay = property?.listingType === "stay";
+  // On-page editing saves to this listing (components/SiteEditor.tsx).
+  const cms = property?._id ? { type: "property", id: property._id } : null;
 
   const gallery: MediaItem[] = useMemo(() => {
     const media: MediaItem[] = (property?.media || []).filter((m: MediaItem) => m?.url);
@@ -117,13 +120,13 @@ export default function PropertyDetailClient({ property }: { property: Property 
           value: `${formatArea(property.sizeSqm)} sqm / ${formatArea(sqmToSqft(property.sizeSqm))} sqft`,
         }
       : property?.size
-        ? { label: "Size", value: property.size }
+        ? { label: "Size", value: property.size, path: "size" }
         : null,
-    property?.floorNumber ? { label: "Floor", value: property.floorNumber } : null,
+    property?.floorNumber ? { label: "Floor", value: property.floorNumber, path: "floorNumber" } : null,
     property?.facingDirection
       ? { label: "Aspect", value: FACING_LABELS[property.facingDirection] || property.facingDirection }
       : null,
-    property?.yearBuilt ? { label: "Handover", value: property.yearBuilt } : null,
+    property?.yearBuilt ? { label: "Handover", value: property.yearBuilt, path: "yearBuilt" } : null,
     property?.propertyType?.length
       ? {
           label: "Type",
@@ -133,7 +136,7 @@ export default function PropertyDetailClient({ property }: { property: Property 
         }
       : null,
     property?.developer?.name ? { label: "Developer", value: property.developer.name } : null,
-  ].filter(Boolean) as { label: string; value: string }[];
+  ].filter(Boolean) as { label: string; value: string; path?: string }[];
 
   const place =
     property?.location ||
@@ -146,7 +149,7 @@ export default function PropertyDetailClient({ property }: { property: Property 
       <ViewTracker slug={property?.slug} onCount={handleViewCount} />
       <Navbar settings={settings} />
 
-      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]">
+      <main className="bg-[#100b28] pt-[72px] text-[#efebe3]" {...cmsPage(cms)}>
         {/* Gallery */}
         <section className="relative">
           <div className="relative aspect-[4/3] w-full bg-[#171232] sm:aspect-[16/9] lg:aspect-[21/9]">
@@ -241,7 +244,7 @@ export default function PropertyDetailClient({ property }: { property: Property 
                 {place && (
                   <span className="inline-flex items-center gap-1.5">
                     <PiMapPin size={13} aria-hidden="true" />
-                    {place}
+                    <span {...(property?.location ? editable(cms, "location") : {})}>{place}</span>
                   </span>
                 )}
                 {typeof viewCount === "number" && viewCount > 0 && (
@@ -252,16 +255,16 @@ export default function PropertyDetailClient({ property }: { property: Property 
                 )}
               </p>
 
-              <h1 className="mt-5 max-w-[20ch] break-words font-serif text-[2rem] leading-[1.12] sm:text-4xl md:text-5xl">
+              <h1 {...editable(cms, "title")} className="mt-5 max-w-[20ch] break-words font-serif text-[2rem] leading-[1.12] sm:text-4xl md:text-5xl">
                 {property?.title}
               </h1>
 
               {property?.buildingName && property.buildingName !== property.title && (
-                <p className="mt-3 text-base text-white/50">{property.buildingName}</p>
+                <p {...editable(cms, "buildingName")} className="mt-3 text-base text-white/50">{property.buildingName}</p>
               )}
 
               {property?.shortDescription && (
-                <p className="mt-6 max-w-[62ch] text-base leading-relaxed text-white/70">
+                <p {...editable(cms, "shortDescription")} className="mt-6 max-w-[62ch] text-base leading-relaxed text-white/70">
                   {property.shortDescription}
                 </p>
               )}
@@ -326,7 +329,7 @@ export default function PropertyDetailClient({ property }: { property: Property 
                     <dt className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
                       {fact.label}
                     </dt>
-                    <dd className="mt-2 text-sm leading-relaxed text-[#efebe3]">{fact.value}</dd>
+                    <dd {...editable(cms, fact.path)} className="mt-2 text-sm leading-relaxed text-[#efebe3]">{fact.value}</dd>
                   </div>
                 ))}
               </dl>

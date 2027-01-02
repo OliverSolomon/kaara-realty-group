@@ -30,7 +30,7 @@ function fieldAt(fields: CmsField[], path: string[]): CmsField | null {
       const member = (field.of ?? []).find((item) => TEXT.has(item.type));
       return member && !field.list ? { ...member, name: field.name, title: field.title } : null;
     }
-    const member = (field.of ?? []).find((item) => item.type === "object" && item.fields?.length);
+    const member = (field.of ?? []).find((item) => item.fields?.length);
     return member ? fieldAt(member.fields ?? [], rest.slice(1)) : null;
   }
   return null;
