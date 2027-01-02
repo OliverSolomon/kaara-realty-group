@@ -22,7 +22,7 @@ type Report = {
   range: { start: string; end: string; previousStart: string; previousEnd: string };
   overview: Result<Overview>;
   who: Result<Record<"country" | "city" | "language" | "device" | "newReturning", Named[]>>;
-  tech: Result<Record<"os" | "browser" | "screen" | "age" | "gender", Named[]>>;
+  tech: Result<Record<"os" | "browser" | "screen" | "age" | "gender" | "model", Named[]>>;
   find: Result<Record<"channels" | "sourceMedium" | "referrers" | "campaigns", Named[]>>;
   look: Result<Record<"pages" | "landing" | "listings" | "searchTerms" | "areas" | "beds" | "kinds", Named[]>>;
   actions: Result<Record<"events" | "byChannel" | "byDevice", Named[]>>;
@@ -668,6 +668,9 @@ export default function AnalyticsApp({ canManage }: { canManage: boolean }) {
                     </>
                   )} text={(r) => `${r.city}, ${r.country}`} cols={[{ key: "totalUsers", label: "People" }, { key: "sessions", label: "Visits" }, { key: "keyEvents", label: "Enquiries" }]} showShare />
                   <Breakdown title="Device" help={HELP.device} head="Device" file={`devices-${span}`} rows={report.who.data.device} label={(r) => plainDevice(String(r.deviceCategory))} cols={[{ key: "totalUsers", label: "People" }, { key: "keyEvents", label: "Enquiries" }, { key: "engagementRate", label: "Engaged", help: HELP.engaged, format: (r) => pct(num(r.engagementRate)) }]} showShare />
+                  {report.tech.data && (
+                    <Breakdown title="Phone make and model" help="The make and model of the phones and tablets people use, as Google reports them (for example Apple iPhone or Samsung Galaxy A54). Computers are not listed." head="Phone" file={`phones-${span}`} rows={report.tech.data.model.filter((r) => !notSet(String(r.mobileDeviceBranding)))} label={(r) => [r.mobileDeviceBranding, r.mobileDeviceMarketingName].map(String).filter((v) => v && !notSet(v) && v !== "(not set)").join(" ")} cols={[{ key: "totalUsers", label: "People" }, { key: "keyEvents", label: "Enquiries" }]} showShare empty="No phone details yet for this period." />
+                  )}
                   <Breakdown title="New or returning" help={HELP.newReturning} head="Visitor" file={`new-returning-${span}`} rows={report.who.data.newReturning.filter((r) => !notSet(String(r.newVsReturning)))} label={(r) => RETURNING[String(r.newVsReturning)] ?? String(r.newVsReturning)} cols={[{ key: "totalUsers", label: "People" }, { key: "sessions", label: "Visits" }, { key: "keyEvents", label: "Enquiries" }]} showShare />
                   <Breakdown title="Phone or browser language" help={HELP.language} head="Language" file={`languages-${span}`} rows={report.who.data.language} label={(r) => String(r.language)} cols={[{ key: "totalUsers", label: "People" }, { key: "sessions", label: "Visits" }]} showShare />
                 </div>
