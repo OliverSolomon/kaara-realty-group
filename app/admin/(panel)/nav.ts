@@ -15,6 +15,7 @@ export type NavIcon =
   | "posts"
   | "design"
   | "search"
+  | "analytics"
   | "ads"
   | "google"
   | "team"
@@ -50,6 +51,7 @@ export const NAV: { href: string; label: string; icon: NavIcon; permission?: Per
   { href: "/admin/posts", label: "Social posts", icon: "posts", permission: "posts", group: "marketing" },
   { href: "/admin/design", label: "Design", icon: "design", permission: "design", group: "marketing" },
   { href: "/admin/search", label: "SEO & Indexing", icon: "search", permission: "search", group: "marketing" },
+  { href: "/admin/analytics", label: "Analytics", icon: "analytics", permission: "search", group: "marketing" },
   { href: "/admin/ads", label: "Google Ads", icon: "ads", permission: "ads", group: "marketing" },
   { href: "/admin/team", label: "Team", icon: "team", permission: "users", group: "workspace" },
   // The Google connection, WhatsApp and email keys, mailboxes and the rest; /admin/google opens from here.

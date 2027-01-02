@@ -33,3 +33,46 @@ export async function analyticsOverview(days = 28) {
   ]);
   return { channels: channels.rows, landing: landing.rows };
 }
+
+/** One report inside a batch, in GA4 Data API shape (dimensions and metrics by name, filters as Google expects them). */
+export type AnalyticsRequest = {
+  dateRanges: { startDate: string; endDate: string }[];
+  dimensions?: string[];
+  metrics: string[];
+  limit?: number;
+  orderBy?: { metric?: string; dimension?: string; desc?: boolean };
+  dimensionFilter?: unknown;
+};
+
+export type AnalyticsRow = { dims: string[]; values: number[] };
+
+/** Up to five reports in one call to Google (the Data API's batchRunReports limit), returned in the same order. */
+export async function batchAnalyticsReports(requests: AnalyticsRequest[]): Promise<AnalyticsRow[][]> {
+  if (requests.length > 5) throw new Error("Google takes at most five reports per batch.");
+  const s = await getGoogleSettings();
+  if (!s.ga4PropertyId) throw new GoogleNotConnected("Add the Google Analytics property ID in Workspace → Google.");
+  const body = {
+    requests: requests.map((r) => ({
+      dateRanges: r.dateRanges,
+      dimensions: (r.dimensions ?? []).map((name) => ({ name })),
+      metrics: r.metrics.map((name) => ({ name })),
+      limit: r.limit ?? 25,
+      ...(r.dimensionFilter ? { dimensionFilter: r.dimensionFilter } : {}),
+      ...(r.orderBy
+        ? { orderBys: [r.orderBy.metric ? { metric: { metricName: r.orderBy.metric }, desc: r.orderBy.desc ?? true } : { dimension: { dimensionName: r.orderBy.dimension }, desc: r.orderBy.desc ?? false }] }
+        : {}),
+    })),
+  };
+  const data = await googleFetch<{ reports?: { rows?: ReportRow[] }[] }>(
+    SCOPE,
+    `https://analyticsdata.googleapis.com/v1beta/properties/${s.ga4PropertyId}:batchRunReports`,
+    { method: "POST", body: JSON.stringify(body) },
+    s,
+  );
+  return requests.map((_, i) =>
+    (data.reports?.[i]?.rows ?? []).map((row) => ({
+      dims: (row.dimensionValues ?? []).map((v) => v.value),
+      values: (row.metricValues ?? []).map((v) => Number(v.value)),
+    })),
+  );
+}
