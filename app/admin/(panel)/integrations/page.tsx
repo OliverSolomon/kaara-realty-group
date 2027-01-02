@@ -28,7 +28,7 @@ export default async function IntegrationsPage() {
   ]);
   const data: IntegrationsData = {
     google: {
-      account: google ? google.oauthAccountEmail || google.serviceAccountEmail : null,
+      account: google ? google.serviceAccountEmail : null,
       ready: google?.ready ?? { account: false, searchConsole: false, analytics: false, ads: false },
     },
     tracking: { gtm: GTM_CONTAINER_ID, ga4Property: google?.ga4PropertyId ?? null },

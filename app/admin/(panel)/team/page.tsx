@@ -1,12 +1,15 @@
 import { isOwnerEmail, ownerEmails, requireAdmin } from "@/lib/auth/admin";
 import { isPermission, isStaffRole, type Permission } from "@/lib/auth/roles";
+import { pendingAccessRequests } from "@/lib/auth/accessRequests";
+import { linkStatuses } from "@/lib/auth/invites";
 import { getPool } from "@/lib/db";
 import TeamApp, { type StaffGroup, type TeamMember } from "./TeamApp";
 
 export const metadata = { title: "Team" };
 
-export default async function TeamPage() {
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ request?: string }> }) {
   const admin = await requireAdmin("users");
+  const { request } = await searchParams;
   const pool = getPool();
   const [result, groupRows, profiles, invited] = await Promise.all([
     pool?.query<{ email: string; name: string | null; role: string; active: boolean; group_id: string | null }>(
@@ -25,7 +28,10 @@ export default async function TeamPage() {
     .map((row) => ({ email: row.email, name: profile.get(row.email)?.display_name ?? row.name, role: row.role as TeamMember["role"], active: row.active, owner: false, groupId: row.group_id, avatarUrl: profile.get(row.email)?.avatar_url }));
   const known = new Set([...owners, ...staff].map((member) => member.email));
   const pending = (invited?.rows ?? []).map((row) => row.email).filter((email) => !known.has(email));
+  const links = await linkStatuses([...owners, ...staff].map((member) => member.email)).catch(() => new Map());
+  for (const member of [...owners, ...staff]) member.link = links.get(member.email) ?? null;
+  const requests = await pendingAccessRequests().catch(() => []);
   const groups: StaffGroup[] = (groupRows?.rows ?? []).map((row) => ({ ...row, permissions: row.permissions.filter(isPermission) as Permission[] }));
   // A super admin's login already has the staff-tools role, so Team can bring everyone else's in line (see syncTeamLogins).
-  return <TeamApp members={[...owners, ...staff]} me={admin.email} pending={pending} groups={groups} syncLogins={admin.role === "super_admin" && !admin.permissions} />;
+  return <TeamApp members={[...owners, ...staff]} me={admin.email} pending={pending} requests={requests} openRequest={request ?? null} groups={groups} syncLogins={admin.role === "super_admin" && !admin.permissions} />;
 }

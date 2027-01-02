@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminFromRequest } from "@/lib/auth/admin";
-import { authorizeUrl, createState, isProvider, loadOAuthClients, oauthConfigured } from "@/lib/mail/oauth";
+import { authorizeUrl, createState, isProvider, oauthConfigured } from "@/lib/mail/oauth";
 
 export async function GET(request: Request, { params }: { params: Promise<{ provider: string }> }) {
-  await loadOAuthClients();
   const { provider } = await params;
   const url = new URL(request.url);
   const admin = await adminFromRequest(request, "mail");

@@ -1,25 +1,13 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type OAuthProvider = "google" | "microsoft";
+/**
+ * Mailbox sign-in by OAuth, for Microsoft only. Gmail connects with an app password like any other IMAP/SMTP mailbox:
+ * "Continue with Google" was removed in January 2027 (Google's app verification for the Gmail scope).
+ */
+export type OAuthProvider = "microsoft";
 
 const tenant = () => process.env.MS_TENANT || "common";
-
-/**
- * The Google sign-in app can be set in Workspace → Google (stored encrypted), so Gmail can be connected without touching
- * the hosting settings. It is loaded per request by loadOAuthClients(); GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET stay the fallback.
- */
-let googleClient: { id: string | null; secret: string | null } | null = null;
-
-export async function loadOAuthClients() {
-  try {
-    const { getGoogleSettings } = await import("@/lib/google/settings");
-    const s = await getGoogleSettings();
-    googleClient = { id: s.oauthClientId, secret: s.oauthClientSecret };
-  } catch (error) {
-    console.error("Could not load the Google sign-in app:", error);
-  }
-}
 
 interface ProviderConfig {
   authUrl: string;
@@ -33,30 +21,20 @@ interface ProviderConfig {
 }
 
 function config(provider: OAuthProvider): ProviderConfig {
-  return provider === "google"
-    ? {
-        authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-        tokenUrl: "https://oauth2.googleapis.com/token",
-        scope: "https://mail.google.com/ openid email",
-        id: googleClient?.id || process.env.GOOGLE_CLIENT_ID,
-        secret: googleClient?.secret || process.env.GOOGLE_CLIENT_SECRET,
-        imap: ["imap.gmail.com", 993, true] as [string, number, boolean],
-        smtp: ["smtp.gmail.com", 465, true] as [string, number, boolean],
-        extra: { access_type: "offline", prompt: "consent" },
-      }
-    : {
-        authUrl: `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/authorize`,
-        tokenUrl: `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/token`,
-        scope: "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
-        id: process.env.MS_CLIENT_ID,
-        secret: process.env.MS_CLIENT_SECRET,
-        imap: ["outlook.office365.com", 993, true] as [string, number, boolean],
-        smtp: ["smtp.office365.com", 587, false] as [string, number, boolean],
-        extra: { prompt: "select_account" },
-      };
+  void provider;
+  return {
+    authUrl: `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/authorize`,
+    tokenUrl: `https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/token`,
+    scope: "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
+    id: process.env.MS_CLIENT_ID,
+    secret: process.env.MS_CLIENT_SECRET,
+    imap: ["outlook.office365.com", 993, true],
+    smtp: ["smtp.office365.com", 587, false],
+    extra: { prompt: "select_account" },
+  };
 }
 
-export const isProvider = (value: string): value is OAuthProvider => value === "google" || value === "microsoft";
+export const isProvider = (value: string): value is OAuthProvider => value === "microsoft";
 export const oauthServers = (provider: OAuthProvider) => ({ imap: config(provider).imap, smtp: config(provider).smtp });
 export const oauthConfigured = (provider: OAuthProvider) => Boolean(config(provider).id && config(provider).secret);
 export const redirectUri = (origin: string, provider: OAuthProvider) => `${origin}/api/admin/mail/oauth/${provider}/callback`;
@@ -96,7 +74,6 @@ export function authorizeUrl(provider: OAuthProvider, origin: string, state: str
 }
 
 async function token(provider: OAuthProvider, params: Record<string, string>) {
-  if (provider === "google") await loadOAuthClients();
   const item = config(provider);
   const response = await fetch(item.tokenUrl, {
     method: "POST",

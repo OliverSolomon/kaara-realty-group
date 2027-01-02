@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { audit, isOwnerEmail, ownerEmails, requireAdmin } from "@/lib/auth/admin";
+import { accessRequest, decideAccessRequest } from "@/lib/auth/accessRequests";
+import { createLinkLogin, createPasswordLink, revokePasswordLinks, sendPasswordLinkEmail, sendStaffEmail, type LinkPurpose } from "@/lib/auth/invites";
 import { ensureLogin, syncLogin } from "@/lib/auth/logins";
 import { passwordProblem } from "@/lib/auth/passwords";
 import { isPermission, isStaffRole, type StaffRole } from "@/lib/auth/roles";
@@ -24,7 +26,7 @@ function db() {
   return pool;
 }
 
-async function attempt(work: () => Promise<Result>): Promise<Result> {
+async function attempt<T extends Result>(work: () => Promise<T>): Promise<T | { ok: false; error: string }> {
   try {
     return await work();
   } catch (error) {
@@ -66,26 +68,125 @@ async function member(email: string) {
   return rows[0];
 }
 
-/** Adds a person with the email, name, role and password the admin entered. */
-export async function addStaff(rawEmail: string, rawName: string, role: StaffRole, password: string) {
-  return attempt(async () => {
+export interface LinkShare {
+  url: string;
+  expiresAt: string;
+  emailed: boolean;
+  purpose: LinkPurpose;
+}
+
+type AddResult = { ok: true; newLogin?: boolean; link?: LinkShare } | { ok: false; error: string };
+
+/** Makes a set-password link for someone and emails it. The link comes back so it can be shown once and shared. */
+async function issueLink(email: string, name: string | null, purpose: LinkPurpose, admin: { email: string; name: string }): Promise<LinkShare> {
+  const link = await createPasswordLink(email, purpose, admin.email);
+  const emailed = await sendPasswordLinkEmail({ to: email, name, inviter: admin.name || admin.email, purpose, url: link.url, expiresAt: link.expiresAt });
+  await audit(admin.email, purpose === "invite" ? "staff.invite_sent" : "staff.reset_link_sent", email, { emailed });
+  return { url: link.url, expiresAt: link.expiresAt, emailed, purpose };
+}
+
+/**
+ * Adds a person with the email, name, role and (optionally) group the admin entered.
+ * - With no password (the default), they get an email with a link to set their own password. Their login has a long
+ *   random password nobody knows until then.
+ * - With a password, the admin shares it themselves, as before.
+ * With requestId, this approves that access request and closes its To-do.
+ */
+export async function addStaff(rawEmail: string, rawName: string, role: StaffRole, password: string | null, options: { groupId?: string | null; requestId?: string | null } = {}) {
+  return attempt(async (): Promise<AddResult> => {
     const admin = await requireAdmin("users");
     const email = cleanEmail(rawEmail);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
     if (!isStaffRole(role)) throw new Error("Choose a role.");
     targetEmail(email, admin.email);
-    const problem = passwordProblem(password);
-    if (problem) throw new Error(problem);
+    if (password !== null) {
+      const problem = passwordProblem(password);
+      if (problem) throw new Error(problem);
+    }
     const name = rawName.trim().slice(0, 80);
+    const groupId = options.groupId || null;
+    if (groupId) {
+      const group = await db().query("SELECT 1 FROM staff_groups WHERE id = $1", [groupId]);
+      if (!group.rowCount) throw new Error("That group no longer exists.");
+    }
+    const request = options.requestId ? await accessRequest(options.requestId) : null;
+    if (options.requestId && (!request || request.status !== "pending")) throw new Error("That access request was already dealt with.");
     const taken = await db().query("SELECT 1 FROM staff_users WHERE email = $1", [email]);
     if (taken.rowCount) throw new Error("That person is already on the team.");
 
-    const newLogin = await ensureLogin(email, name, password);
-    await syncLogin(email, role, false);
-    await db().query("INSERT INTO staff_users (email, name, role, created_by) VALUES ($1, $2, $3, $4)", [email, name || null, role, admin.email]);
-    await audit(admin.email, "staff.added", email, { role });
+    let newLogin: boolean;
+    let link: LinkShare | undefined;
+    if (password === null) {
+      // The login function only serves people in staff_users, so the row comes first, and goes again if the login fails.
+      await db().query("INSERT INTO staff_users (email, name, role, group_id, created_by) VALUES ($1, $2, $3, $4, $5)", [email, name || null, role, groupId, admin.email]);
+      try {
+        newLogin = await createLinkLogin(email, name, true);
+      } catch (error) {
+        await db().query("DELETE FROM staff_users WHERE email = $1", [email]);
+        throw error;
+      }
+      // A login kept from an earlier time on the team keeps its old role until brought in line.
+      if (!newLogin) await syncLogin(email, loginRole({ role, active: true, group_id: groupId }), true).catch((error) => console.error("Login role sync failed:", error));
+    } else {
+      newLogin = await ensureLogin(email, name, password);
+      await syncLogin(email, loginRole({ role, active: true, group_id: groupId }), false);
+      await db().query("INSERT INTO staff_users (email, name, role, group_id, created_by) VALUES ($1, $2, $3, $4, $5)", [email, name || null, role, groupId, admin.email]);
+    }
+    await audit(admin.email, "staff.added", email, { role, groupId, by: password === null ? "link" : "password", requestId: request?.id ?? null });
+    if (password === null) link = await issueLink(email, name || null, "invite", admin);
+    if (request) {
+      await decideAccessRequest(request.id, "approved", admin.email);
+      await audit(admin.email, "access_request.approved", email, { requestId: request.id });
+    }
     revalidatePath("/admin/team");
-    return { ok: true, newLogin };
+    return { ok: true, newLogin, link };
+  });
+}
+
+/**
+ * "Send a new link": a fresh set-password link for someone on the team (founding owners included), which also works
+ * as a password reset. Older links stop working. Their current password keeps working until they use the new link.
+ */
+export async function sendPasswordLink(rawEmail: string) {
+  return attempt(async (): Promise<AddResult> => {
+    const admin = await requireAdmin("users");
+    const email = cleanEmail(rawEmail);
+    if (email === admin.email) throw new Error("Change your own password on your Account page.");
+    const owner = isOwnerEmail(email);
+    const { rows } = await db().query<{ name: string | null }>("SELECT name FROM staff_users WHERE email = $1", [email]);
+    if (!rows[0] && !owner) throw new Error("That person is not on the team.");
+    const newLogin = rows[0] ? await createLinkLogin(email, rows[0].name ?? "", false) : false;
+    // Someone who has never set a password from a link, and was invited by one, is still being invited.
+    const { rows: history } = await db().query<{ invited: boolean; used: boolean }>(
+      "SELECT bool_or(purpose = 'invite') AS invited, bool_or(used_at IS NOT NULL) AS used FROM password_tokens WHERE email = $1",
+      [email]
+    );
+    const purpose: LinkPurpose = newLogin || (history[0]?.invited && !history[0]?.used) ? "invite" : "reset";
+    const link = await issueLink(email, rows[0]?.name ?? null, purpose, admin);
+    revalidatePath("/admin/team");
+    return { ok: true, newLogin, link };
+  });
+}
+
+/** Declines an access request and closes its To-do; optionally tells them politely. */
+export async function declineAccessRequest(id: string, tellThem: boolean) {
+  return attempt(async () => {
+    const admin = await requireAdmin("users");
+    const request = await decideAccessRequest(id, "declined", admin.email);
+    if (!request) throw new Error("That access request was already dealt with.");
+    let emailed = false;
+    if (tellThem) {
+      emailed = await sendStaffEmail(
+        request.email,
+        "Your request for the Kaara workspace",
+        [`Hello ${request.name},`, "Thank you for asking for access to the Kaara Realty Group workspace. We aren't able to give you a login at the moment.", "If you think this is a mistake, please contact the person at Kaara you work with."],
+        undefined,
+        "You get this email because you asked for access on kaararealtygroup.com."
+      );
+    }
+    await audit(admin.email, "access_request.declined", request.email, { requestId: request.id, emailed });
+    revalidatePath("/admin/team");
+    return { ok: true };
   });
 }
 
@@ -151,6 +252,7 @@ export async function removeStaff(rawEmail: string) {
     const current = await member(email);
     if (current.active) await keepASuperAdmin(email, null);
     await db().query("DELETE FROM staff_users WHERE email = $1", [email]);
+    await revokePasswordLinks(email);
     await syncLogin(email, null, true);
     await audit(admin.email, "staff.removed", email);
     revalidatePath("/admin/team");
