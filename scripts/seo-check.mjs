@@ -27,7 +27,8 @@ console.log(`  robots.txt   ${report.robots.status ?? "failed"}`);
 console.log(`  pages        ${report.pages.filter((p) => p.ok).length}/${report.pages.length} healthy`);
 if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
 if (report.ok) {
-  console.log("\nNo problems found.");
+  // Warnings (for example a missing structured-data field) do not stop pages being found, so they do not fail the run.
+  console.log(report.findings.length ? `\nNothing stops pages being found. ${report.findings.length} warning(s):\n${summariseFindings(report, 100)}` : "\nNo problems found.");
 } else {
   console.log(`\n${report.findings.length} problem(s):\n${summariseFindings(report, 100)}`);
   process.exitCode = 1;

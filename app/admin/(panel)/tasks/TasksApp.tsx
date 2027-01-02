@@ -553,7 +553,7 @@ export default function TasksApp({ suggestions }: { suggestions: Omit<TodoCatego
         />
       )}
       {editing && <TodoEditor data={data} initial={editing} onClose={() => setEditing(null)} onSaved={(id) => { const parent = editing.parentId; setEditing(null); void load(); setOpenId(parent ?? id); }} />}
-      {isManager && <CategoriesSheet open={managing} onOpenChange={setManaging} categories={data.categories} onChanged={() => void load()} />}
+      {isManager && <CategoriesSheet open={managing} onOpenChange={setManaging} categories={data.categories} templates={data.templates ?? []} onChanged={() => void load()} />}
     </div>
   );
 }

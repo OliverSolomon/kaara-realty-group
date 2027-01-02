@@ -98,6 +98,8 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
   const a = input.attribution ?? {};
   const listing = await listingInfo(input.listingSlug);
   const listingType = listing?.listingType ?? null;
+  // The lead shows the listing by its name on the website; what the form sent is only a fallback.
+  const listingTitle = listing?.title?.trim() || input.listingTitle || null;
   const client = await pool.connect().catch((error) => {
     console.error("Could not connect to save a lead:", error);
     return null;
@@ -142,7 +144,7 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
           email,
           input.kind,
           input.message ?? null,
-          input.listingTitle ?? null,
+          listingTitle,
           input.listingSlug ?? null,
           consent,
           listingType,
@@ -167,7 +169,7 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
           email,
           input.kind,
           input.message ?? null,
-          input.listingTitle ?? null,
+          listingTitle,
           input.listingSlug ?? null,
           a.landingPath ?? input.path ?? null,
           a.referrer ?? null,
@@ -189,7 +191,7 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
       [
         lead.id,
         input.path ?? null,
-        input.listingTitle ?? null,
+        listingTitle,
         input.listingSlug ?? null,
         a.referrer ?? null,
         a.utmSource ?? null,
@@ -204,7 +206,7 @@ export async function recordLead(input: LeadInput): Promise<{ id: string; ref: s
     await notifyPermission("leads", {
       kind: "lead.new",
       title: `New enquiry from ${who}`,
-      body: [input.listingTitle, input.message].filter(Boolean).join(" · ").slice(0, 300) || null,
+      body: [listingTitle, input.message].filter(Boolean).join(" · ").slice(0, 300) || null,
       link: `/admin/leads/${lead.id}`,
       meta: { id: lead.id },
     });

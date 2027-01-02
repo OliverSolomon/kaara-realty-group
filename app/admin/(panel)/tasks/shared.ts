@@ -1,5 +1,6 @@
 import type { ChecklistItem, Todo, TodoCategory } from "@/lib/todos";
 import type { PersonOption } from "@/components/admin/Pickers";
+import type { TodoTemplate } from "@/lib/todoTemplates";
 
 export type { ChecklistItem, Todo, TodoCategory };
 
@@ -9,6 +10,8 @@ export interface TasksData {
   people: PersonOption[];
   me: string;
   canManage: boolean;
+  /** Starter set-ups offered when adding a category. */
+  templates?: TodoTemplate[];
 }
 
 export async function api<T = Record<string, unknown>>(body: object): Promise<T> {
@@ -18,8 +21,21 @@ export async function api<T = Record<string, unknown>>(body: object): Promise<T>
   return data as T;
 }
 
-export const checklistFor = (category: TodoCategory | undefined, kind: string | null) =>
-  (category?.checklist ?? []).filter((item) => !item.kinds?.length || (kind && item.kinds.includes(kind)));
+/**
+ * The checklist set-up a to-do follows: the copy it took from its category when it was made, or the category's current
+ * one for older to-dos with no copy. Editing a category never changes existing to-dos.
+ */
+export const templateOf = (todo: Pick<Todo, "checklistDef" | "publishHint"> | undefined, category: TodoCategory | undefined) => ({
+  checklist: todo?.checklistDef ?? category?.checklist ?? [],
+  publishHint: todo?.publishHint ?? category?.publishHint ?? false,
+});
+
+/** True when the category's checklist has changed since this to-do took its copy. */
+export const templateChanged = (todo: Todo, category: TodoCategory | undefined) =>
+  Boolean(category && todo.checklistDef && (JSON.stringify(todo.checklistDef) !== JSON.stringify(category.checklist) || (todo.publishHint ?? false) !== category.publishHint));
+
+export const checklistFor = (source: { checklist: ChecklistItem[] } | undefined, kind: string | null) =>
+  (source?.checklist ?? []).filter((item) => !item.kinds?.length || (kind && item.kinds.includes(kind)));
 
 export function itemDone(item: ChecklistItem, value: unknown) {
   if (item.type === "check") return value === true;
@@ -29,7 +45,7 @@ export function itemDone(item: ChecklistItem, value: unknown) {
 }
 
 export function checklistProgress(todo: Todo, category: TodoCategory | undefined) {
-  const items = checklistFor(category, todo.kind);
+  const items = checklistFor(templateOf(todo, category), todo.kind);
   const required = items.filter((item) => item.required);
   const done = required.filter((item) => itemDone(item, todo.checklist[item.id])).length;
   return { items, required: required.length, done, ready: required.length > 0 && done === required.length };

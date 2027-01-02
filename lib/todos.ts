@@ -40,6 +40,10 @@ export interface Todo {
   propertyTitle: string | null;
   dealRef: string | null;
   checklist: Record<string, unknown>;
+  /** The category's checklist as it was when this to-do was made (or moved to the category). Null for to-dos with no copy: read the category. */
+  checklistDef: ChecklistItem[] | null;
+  /** The category's "suggest the website" setting at the same moment. */
+  publishHint: boolean | null;
   createdBy: string;
   completedBy: string | null;
   completedAt: string | null;
@@ -87,8 +91,9 @@ export const SUGGESTED_CATEGORIES: Omit<TodoCategory, "id" | "sort">[] = [
   },
 ];
 
-export function checklistFor(category: TodoCategory | undefined, kind: string | null) {
-  return (category?.checklist ?? []).filter((item) => !item.kinds?.length || (kind && item.kinds.includes(kind)));
+/** A to-do's checklist: its own copy when it has one, otherwise the category's current one. */
+export function checklistFor(source: { checklist: ChecklistItem[] } | undefined, kind: string | null) {
+  return (source?.checklist ?? []).filter((item) => !item.kinds?.length || (kind && item.kinds.includes(kind)));
 }
 
 export function itemDone(item: ChecklistItem, value: unknown) {
@@ -155,6 +160,8 @@ export async function listTodos(email: string, all = false): Promise<Todo[]> {
     propertyTitle: row.property_title,
     dealRef: row.deal_ref,
     checklist: row.checklist ?? {},
+    checklistDef: Array.isArray(row.checklist_def) ? row.checklist_def : null,
+    publishHint: typeof row.publish_hint === "boolean" ? row.publish_hint : null,
     createdBy: row.created_by,
     completedBy: row.completed_by,
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
@@ -177,7 +184,7 @@ export async function canEditTodo(email: string, id: string, all = false) {
   return Boolean(rowCount);
 }
 
-/** Remind owners and assignees once when an open to-do is due within a day (or overdue). Runs from the half-hourly job. */
+/** Remind owners and assignees once when an open to-do is due within a day (or overdue). Runs from the half-hourly GitHub workflow (/api/cron/publish-posts) and, as a backstop, the daily Vercel cron (/api/cron/seo-health). */
 export async function sendDueReminders() {
   const { notify } = await import("@/lib/notify");
   const { rows } = await db().query<{ id: string; title: string; due_at: Date; created_by: string; parent_id: string | null; property_title: string | null; emails: string[] }>(

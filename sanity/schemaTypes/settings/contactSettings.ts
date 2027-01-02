@@ -52,6 +52,27 @@ export const contactSettings = defineType({
       type: 'string',
     }),
     defineField({
+      name: 'openingHours',
+      title: 'Opening Hours',
+      description:
+        'For Google and AI assistants, in this form: Mo-Fr 08:30-17:30, Sa 09:00-13:00 (Mo Tu We Th Fr Sa Su, 24-hour times). Leave empty if viewings are by appointment only.',
+      type: 'string',
+    }),
+    defineField({
+      name: 'officeLatitude',
+      title: 'Office Map Position: Latitude',
+      description: 'From Google Maps: right-click the office and copy the first number, e.g., -1.2676.',
+      type: 'number',
+      validation: (rule) => rule.min(-90).max(90),
+    }),
+    defineField({
+      name: 'officeLongitude',
+      title: 'Office Map Position: Longitude',
+      description: 'The second number, e.g., 36.8108.',
+      type: 'number',
+      validation: (rule) => rule.min(-180).max(180),
+    }),
+    defineField({
       name: 'mapUrl',
       title: 'Google Maps Embed URL',
       type: 'url',

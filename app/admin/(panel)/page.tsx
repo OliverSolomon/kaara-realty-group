@@ -40,7 +40,7 @@ export default async function AdminInboxPage({
 
   return (
     <>
-      <h1 className="font-serif text-3xl">Lead inbox</h1>
+      <h1 className="font-serif text-3xl">Leads</h1>
 
       <dl className="mt-6 grid grid-cols-2 gap-px border border-white/10 bg-white/10 lg:grid-cols-3 2xl:grid-cols-6">
         {tiles.map((tile) => (

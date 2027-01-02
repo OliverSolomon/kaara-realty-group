@@ -7,6 +7,7 @@ import {
   CmsError,
   deleteDocument,
   discardDraft,
+  getDocument,
   publishDocument,
   referenceTitle,
   saveDraft,
@@ -54,6 +55,8 @@ export async function POST(request: Request) {
         return Response.json({ doc });
       }
       case "publish": {
+        // The address it had before, so a renamed listing's or article's old page is reported too and search engines drop it.
+        const previousSlug = type === "property" || type === "post" ? ((await getDocument(type, id)).published?.slug as { current?: string } | undefined)?.current ?? null : null;
         const doc = await publishDocument(type, id, value, rev);
         await audit(admin.email, "content.published", `${type}:${id}`);
         // Tell IndexNow once the response is sent. If the engines cannot be told, the page becomes an Indexing
@@ -61,7 +64,7 @@ export async function POST(request: Request) {
         if (type === "property" || type === "post") {
           after(async () => {
             const { sendAfterPublish } = await import("@/lib/promote");
-            await sendAfterPublish(type, id, doc, admin.email).catch((error) => console.error("Publish-time indexing failed:", error));
+            await sendAfterPublish(type, id, doc, admin.email, previousSlug).catch((error) => console.error("Publish-time indexing failed:", error));
           });
         }
         return Response.json({ doc });

@@ -37,6 +37,10 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // A listing as Markdown for AI assistants: /properties/<slug>.md (see app/md/properties/[slug]/route.ts).
+  async rewrites() {
+    return [{ source: "/properties/:slug.md", destination: "/md/properties/:slug" }];
+  },
   async redirects() {
     return [
       {

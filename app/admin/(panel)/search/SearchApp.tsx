@@ -1,9 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { PiArrowSquareOut, PiArrowsClockwise, PiLightning, PiMagnifyingGlass, PiPaperPlaneTilt } from "react-icons/pi";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { PiArrowsClockwise, PiLightning, PiMagnifyingGlass, PiPaperPlaneTilt } from "react-icons/pi";
 import type { GoogleStatus } from "@/lib/google/settings";
-import type { SeoHealthReport } from "@/lib/seoHealth";
+import type { SeoRun } from "@/lib/seoRuns";
+import { HelpTip, Tooltip } from "@/components/admin/Tooltip";
+import AiReferrals from "@/components/admin/google/AiReferrals";
+import GoogleVerdict, { type Inspection } from "@/components/admin/google/GoogleVerdict";
+import { FINDING_KIND, FINDING_LEVEL, ago, plainChannel, plainFinding } from "@/components/admin/google/plain";
+import { isError } from "@/lib/seoHealth";
 import { Card, NotConnected, Notice, PageHead, Pill, PRIMARY, SECONDARY, Spark, Stat, Tabs, api, n0, pct } from "@/components/admin/google/ui";
 
 type Result<T> = { data?: T; error?: string; notConnected?: boolean };
@@ -17,11 +23,58 @@ type Overview = {
   analytics: Result<{ channels: { dims: string[]; values: number[] }[]; landing: { dims: string[]; values: number[] }[] }>;
 };
 type Sitemap = { path: string; lastSubmitted?: string; lastDownloaded?: string; isPending?: boolean; errors?: string; warnings?: string; contents?: { type: string; submitted?: string; indexed?: string }[] };
-type Indexing = { status: GoogleStatus; sitemaps: Result<Sitemap[]>; listings: { title: string; ref: string; url: string; updatedAt: string | null }[]; sitemapUrl: string; indexNow: boolean };
-type Inspection = { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string; link?: string };
-type Run = { id: string; checked_at: string; ok: boolean; trigger: string; report: SeoHealthReport & { indexNow?: { ok: boolean; submitted: number; recent?: number } } };
+type Listing = { title: string; ref: string; url: string; updatedAt: string | null; sentAt?: string | null; sentOk?: boolean | null };
+type Indexing = { status: GoogleStatus; sitemaps: Result<Sitemap[]>; listings: Listing[]; sitemapUrl: string; indexNow: boolean };
+type Run = SeoRun;
 
 type Tab = "overview" | "indexing" | "health";
+
+/** The explanations behind every ⓘ and tooltip on this page, in one place so the wording stays consistent. */
+const HELP = {
+  clicks: "How many times someone clicked through to the website from a Google search result.",
+  shown: "How many times the website appeared in someone’s Google results, whether or not they clicked. Google calls these impressions.",
+  clickRate: "Out of every time the website was shown in Google, how often someone clicked. Google calls this CTR. 2–5% is typical.",
+  position: "Where the website usually appears in Google’s results: 1 is the top, 10 is the bottom of the first page. Lower is better.",
+  queries: "The words people typed into Google before the website appeared in their results.",
+  pages: "The pages of the website that appeared in Google, and how often each was clicked.",
+  analytics: "Visits to the website from Google Analytics, split by where people came from. Enquiries are the key events recorded (forms sent, WhatsApp taps and calls).",
+  sitemap:
+    "The site list (a sitemap) is a file listing every page on the website, so Google can find new and changed listings. It updates by itself whenever something is published.",
+  sitemapResubmit: "Asks Google to read the site list again now. Only needed after a big change, or if Google shows a problem here. It doesn’t change the website.",
+  sitemapPending: "Google has the list but hasn’t read it yet. Normal for a day or two after it’s sent.",
+  sitemapOk: "Google read the list without problems. Nothing to do.",
+  sitemapError: "Google couldn’t read the list properly, so pages in it may not show up. Tell the web team, then press “Send to Google again” once it’s fixed.",
+  sitemapRemove: "Takes this old or broken list off Google’s records. It doesn’t delete any pages from the website.",
+  listings: "Each published listing and how search engines see it. Bing also powers ChatGPT search and Copilot. Google finds changes from the site list.",
+  tellBing:
+    "Asks Bing to visit this page again now, instead of waiting. Bing also powers ChatGPT search and Copilot. This happens automatically whenever the listing is published, so you only need it if a change isn’t showing up.",
+  tellBingAll:
+    "Asks Bing to visit every listing below again now. Bing also powers ChatGPT search and Copilot. Publishing does this for each listing automatically, so you only need it after a change across many listings, like new prices.",
+  checkGoogle: "Asks Google how it sees this page today: whether it’s in Google search and when Google last visited.",
+  bingTold: "When Bing was last asked to look at this page, either automatically on publishing or with “Tell Bing now”. (Technically, through IndexNow.)",
+  health:
+    "Every morning the workspace opens the site the way Google, Bing, ChatGPT, Claude and Perplexity do: it reads the site list and the access rules (robots.txt), opens a sample of pages including the newest listings, re-sends recent changes to Bing, asks Google to read the site list again, and alerts admins if anything would stop pages being found.",
+  runCheck: "Runs the same check now instead of waiting for tomorrow morning. Takes up to a minute.",
+  allReadable: "Search engines and AI assistants could read everything that was checked. Nothing to do.",
+  problems: "Something would stop some pages being found. See the list below; anything marked “Needs fixing” should go to the web team.",
+};
+
+/** A clock for "5 min ago" labels, updated every half minute. 0 until the page is running in the browser. */
+function useNow() {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const every = setInterval(tick, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, []);
+  return now;
+}
+
+const BING_REFUSED = "Bing didn’t accept the request just now. Nothing is lost; try again in a few minutes.";
 
 export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit: boolean; canManage: boolean; initialTab: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -31,7 +84,11 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [inspections, setInspections] = useState<Record<string, Result<Inspection> | "loading">>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [sending, setSending] = useState<Set<string>>(() => new Set());
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: ReactNode } | null>(null);
+  // Listings told to Bing during this visit, so their row updates straight away without a reload.
+  const [told, setTold] = useState<Record<string, string>>({});
+  const now = useNow();
 
   /** Fetches the open tab and hands back what to store, so the effect below only sets state once the data is in. */
   const fetchTab = useCallback(async (): Promise<() => void> => {
@@ -82,6 +139,37 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
     );
   };
 
+  /** One listing: a toast with its title (the row may be far down the page), and "Bing told · just now" on the row. */
+  // Each row sends on its own, so pressing one "Tell Bing now" never ties up the other rows.
+  const tellBing = async (l: Listing) => {
+    setSending((s) => new Set(s).add(l.url));
+    try {
+      const d = await api<Record<string, unknown>>("/api/admin/search", { json: { action: "indexnow", urls: [l.url] } });
+      if (typeof d.error === "string") return void toast.error(d.error);
+      if ((d as { ok?: boolean }).ok === false) return void toast.error(BING_REFUSED);
+      setTold((m) => ({ ...m, [l.url]: new Date().toISOString() }));
+      toast.success(`Bing has been asked to look at “${l.title}” again.`, { description: "It usually updates within a day or two." });
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setSending((s) => {
+        const next = new Set(s);
+        next.delete(l.url);
+        return next;
+      });
+    }
+  };
+
+  const tellBingAll = (listings: Listing[]) =>
+    void act("indexnow", { action: "indexnow", urls: listings.map((l) => l.url) }, (d) => {
+      const r = d as { ok?: boolean; submitted?: number };
+      if (r.ok === false) return setNotice({ tone: "error", text: BING_REFUSED });
+      const at = new Date().toISOString();
+      setTold((m) => ({ ...m, ...Object.fromEntries(listings.map((l) => [l.url, at])) }));
+      const n = r.submitted ?? listings.length;
+      setNotice({ tone: "ok", text: `Bing has been asked to look at ${n} listing${n === 1 ? "" : "s"} again. It usually updates within a day or two.` });
+    });
+
   const totals = (rows: Row[] = []) => {
     const clicks = rows.reduce((a, r) => a + r.clicks, 0);
     const impressions = rows.reduce((a, r) => a + r.impressions, 0);
@@ -92,8 +180,8 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
   return (
     <div className="max-w-5xl pb-16">
       <PageHead
-        title="Search"
-        lead="How the website does on Google, whether new listings are being found, and the daily check that search engines and AI assistants can read every page."
+        title="SEO & Indexing"
+        lead="How the website does on Google, whether listings are showing up in search, and a daily check that search engines and AI assistants can read every page."
         actions={
           <button type="button" className={SECONDARY} onClick={() => void load()}>
             <PiArrowsClockwise size={15} aria-hidden="true" /> Refresh
@@ -105,8 +193,8 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
         onChange={setTab}
         options={[
           { id: "overview", label: "Performance" },
-          { id: "indexing", label: "Indexing" },
-          { id: "health", label: "Crawl health" },
+          { id: "indexing", label: "Listings in search" },
+          { id: "health", label: "Daily site check" },
         ]}
       />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
@@ -116,7 +204,7 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
           <div className="mt-4 flex gap-2" role="group" aria-label="Period">
             {[7, 28, 90].map((d) => (
               <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={`min-h-10 px-3 text-xs ${days === d ? "bg-[#2e7d6f] text-white" : "border border-white/15 text-white/60"}`}>
-                {d} days
+                Last {d} days
               </button>
             ))}
           </div>
@@ -130,33 +218,33 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
                 const t = totals(overview.trend.data?.rows);
                 return (
                   <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <Stat label="Clicks" value={n0(t.clicks)} />
-                    <Stat label="Impressions" value={n0(t.impressions)} />
-                    <Stat label="Click rate" value={pct(t.ctr)} />
-                    <Stat label="Average position" value={t.position ? t.position.toFixed(1) : "–"} />
+                    <Stat label="Clicks" value={n0(t.clicks)} help={HELP.clicks} />
+                    <Stat label="Times shown" value={n0(t.impressions)} help={HELP.shown} />
+                    <Stat label="Click rate" value={pct(t.ctr)} help={HELP.clickRate} />
+                    <Stat label="Average position" value={t.position ? t.position.toFixed(1) : "–"} help={HELP.position} />
                   </div>
                 );
               })()}
-              <Card title={`Clicks from Google · ${overview.trend.data?.startDate} to ${overview.trend.data?.endDate}`}>
+              <Card title={`Clicks from Google · ${overview.trend.data?.startDate} to ${overview.trend.data?.endDate}`} help={HELP.clicks}>
                 <Spark label="Clicks per day" points={(overview.trend.data?.rows ?? []).map((r) => ({ x: r.keys[0], y: r.clicks }))} />
               </Card>
               <div className="grid gap-x-5 lg:grid-cols-2">
-                <Card title="What people searched">
+                <Card title="What people searched" help={HELP.queries}>
                   <Table rows={overview.queries.data?.rows ?? []} label="Search" />
                 </Card>
-                <Card title="Pages they landed on">
+                <Card title="Pages they landed on" help={HELP.pages}>
                   <Table rows={overview.pages.data?.rows ?? []} label="Page" url />
                 </Card>
               </div>
-              <Card title="Visits and enquiries (Analytics)">
+              <Card title="Visits and enquiries" help={HELP.analytics}>
                 {overview.analytics.error ? (
                   overview.analytics.notConnected ? <NotConnected message={overview.analytics.error} canFix={canManage} /> : <Notice tone="error">{overview.analytics.error}</Notice>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[420px] text-sm">
                       <thead>
-                        <tr className="text-left text-[10px] uppercase tracking-[0.12em] text-white/45">
-                          <th className="py-2">Channel</th>
+                        <tr className="text-left text-xs uppercase tracking-[0.1em] text-white/45">
+                          <th className="py-2">Where they came from</th>
                           <th className="py-2 text-right">Visits</th>
                           <th className="py-2 text-right">People</th>
                           <th className="py-2 text-right">Enquiries</th>
@@ -165,7 +253,9 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
                       <tbody className="divide-y divide-white/[0.06]">
                         {(overview.analytics.data?.channels ?? []).map((r) => (
                           <tr key={r.dims[0]}>
-                            <td className="py-2">{r.dims[0]}</td>
+                            <td className="py-2" title={r.dims[0]}>
+                              {plainChannel(r.dims[0])}
+                            </td>
                             <td className="py-2 text-right tabular-nums">{n0(r.values[0])}</td>
                             <td className="py-2 text-right tabular-nums">{n0(r.values[1])}</td>
                             <td className="py-2 text-right tabular-nums">{n0(r.values[2])}</td>
@@ -176,6 +266,7 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
                   </div>
                 )}
               </Card>
+              <AiReferrals className="mt-6" />
             </>
           )}
         </>
@@ -188,19 +279,33 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
           ) : (
             <>
               <Card
-                title="Sitemaps in Google"
+                title="Site list in Google"
+                help={HELP.sitemap}
                 aside={
                   canEdit && !indexing.sitemaps.notConnected ? (
-                    <button type="button" className={SECONDARY} disabled={busy !== null} onClick={() => void act("sitemap", { action: "submitSitemap", url: indexing.sitemapUrl }, () => { setNotice({ tone: "ok", text: "Sitemap sent to Google." }); void load(); })}>
-                      <PiPaperPlaneTilt size={15} aria-hidden="true" /> Resubmit sitemap
-                    </button>
+                    <Tooltip content={HELP.sitemapResubmit}>
+                      <button
+                        type="button"
+                        className={SECONDARY}
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void act("sitemap", { action: "submitSitemap", url: indexing.sitemapUrl }, () => {
+                            setNotice({ tone: "ok", text: "Google has been sent the site list again. It usually reads it within a day." });
+                            void load();
+                          })
+                        }
+                      >
+                        <PiPaperPlaneTilt size={15} aria-hidden="true" /> {busy === "sitemap" ? "Sending…" : "Send to Google again"}
+                      </button>
+                    </Tooltip>
                   ) : null
                 }
               >
+                <p className="mb-3 text-xs text-white/55">The list of every page on the website that Google reads to find new and changed listings. It updates by itself when something is published.</p>
                 {indexing.sitemaps.error ? (
                   indexing.sitemaps.notConnected ? <NotConnected message={indexing.sitemaps.error} canFix={canManage} /> : <Notice tone="error">{indexing.sitemaps.error}</Notice>
                 ) : (indexing.sitemaps.data ?? []).length === 0 ? (
-                  <Notice tone="warn">No sitemap is submitted. Press “Resubmit sitemap”.</Notice>
+                  <Notice tone="warn">Google hasn’t been given the site list yet, so it may miss new listings. Press “Send to Google again”.</Notice>
                 ) : (
                   <ul className="divide-y divide-white/[0.06] text-sm">
                     {(indexing.sitemaps.data ?? []).map((s) => {
@@ -209,13 +314,24 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
                         <li key={s.path} className="flex flex-wrap items-center justify-between gap-2 py-2">
                           <span className="min-w-0 break-all">{s.path}</span>
                           <span className="flex flex-wrap items-center gap-2 text-xs text-white/55">
-                            {s.contents?.map((c) => `${c.submitted ?? 0} ${c.type}`).join(", ")}
-                            {s.lastDownloaded && ` · read ${new Date(s.lastDownloaded).toLocaleDateString("en-GB")}`}
-                            {bad ? <Pill tone="bad">{Number(s.errors ?? 0) || 1} error</Pill> : s.isPending ? <Pill tone="warn">Pending</Pill> : <Pill tone="good">OK</Pill>}
+                            {s.contents?.map((c) => `${c.submitted ?? 0} ${c.type === "web" ? "pages" : c.type}`).join(", ")}
+                            {s.lastDownloaded && ` · Google last read it ${new Date(s.lastDownloaded).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+                            <span className="inline-flex items-center">
+                              {bad ? (
+                                <Pill tone="bad">{Number(s.errors ?? 0) > 1 ? `${s.errors} problems` : "Problem"}</Pill>
+                              ) : s.isPending ? (
+                                <Pill tone="warn">Waiting for Google</Pill>
+                              ) : (
+                                <Pill tone="good">Read by Google ✓</Pill>
+                              )}
+                              <HelpTip label="this status">{bad ? HELP.sitemapError : s.isPending ? HELP.sitemapPending : HELP.sitemapOk}</HelpTip>
+                            </span>
                             {canEdit && bad && s.path !== indexing.sitemapUrl && (
-                              <button type="button" className="underline" onClick={() => void act("del", { action: "deleteSitemap", url: s.path }, () => void load())}>
-                                Remove
-                              </button>
+                              <Tooltip content={HELP.sitemapRemove}>
+                                <button type="button" className="min-h-9 underline underline-offset-2" onClick={() => void act("del", { action: "deleteSitemap", url: s.path }, () => void load())}>
+                                  Remove from Google
+                                </button>
+                              </Tooltip>
                             )}
                           </span>
                         </li>
@@ -227,57 +343,58 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
 
               <Card
                 title="Listings, newest first"
+                help={HELP.listings}
                 aside={
                   canEdit && indexing.indexNow ? (
-                    <button type="button" className={SECONDARY} disabled={busy !== null} onClick={() => void act("indexnow", { action: "indexnow", urls: indexing.listings.map((l) => l.url) }, (d) => setNotice({ tone: "ok", text: `Sent ${(d as { submitted?: number }).submitted ?? 0} pages to Bing and other IndexNow engines.` }))}>
-                      <PiLightning size={15} aria-hidden="true" /> Send all to Bing
-                    </button>
+                    <Tooltip content={HELP.tellBingAll}>
+                      <button type="button" className={SECONDARY} disabled={busy !== null} onClick={() => tellBingAll(indexing.listings)}>
+                        <PiLightning size={15} aria-hidden="true" /> {busy === "indexnow" ? "Telling Bing…" : "Tell Bing about all"}
+                      </button>
+                    </Tooltip>
                   ) : null
                 }
               >
                 <p className="mb-3 text-xs text-white/55">
-                  New and edited listings are sent to Bing (which feeds ChatGPT search and Copilot) automatically when published. “Check in Google” asks Google how it sees the page today.
+                  When a listing is published or changed, Bing (which also powers ChatGPT search and Copilot) is told straight away, and Google picks it up from the site list. Use “Check in Google” to see whether a listing is on Google, and “Tell Bing now” if a change isn’t showing up.
                 </p>
                 <ul className="divide-y divide-white/[0.06]">
                   {indexing.listings.map((l) => {
                     const r = inspections[l.url];
+                    const toldNow = told[l.url];
+                    const sentAt = toldNow ?? l.sentAt;
+                    const refused = !toldNow && l.sentOk === false;
                     return (
                       <li key={l.url} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
                         <div className="min-w-0">
                           <a href={l.url} target="_blank" rel="noreferrer" className="block truncate hover:underline">
                             {l.title}
                           </a>
-                          <p className="text-[11px] text-white/45">
-                            {l.ref}
-                            {l.updatedAt ? ` · changed ${new Date(l.updatedAt).toLocaleDateString("en-GB")}` : ""}
+                          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-white/45">
+                            {l.ref && <span>{l.ref}</span>}
+                            {l.updatedAt && <span>· changed {new Date(l.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>}
+                            {indexing.indexNow && (
+                              <Tooltip content={refused ? `${HELP.bingTold} Bing turned the last request down; press “Tell Bing now” to try again.` : HELP.bingTold}>
+                                <span tabIndex={0} className={`cursor-help underline decoration-dotted underline-offset-2 ${refused ? "text-[#f0a08a]" : ""}`}>
+                                  · {sentAt ? (refused ? `Bing didn’t accept it · ${ago(sentAt, now)}` : `Bing told · ${ago(sentAt, now)}`) : "Bing not told yet"}
+                                </span>
+                              </Tooltip>
+                            )}
                           </p>
-                          {r && r !== "loading" && (
-                            <p className="mt-1 text-xs">
-                              {r.error ? (
-                                <span className="text-[#f0a08a]">{r.error}</span>
-                              ) : (
-                                <>
-                                  <Pill tone={r.data?.verdict === "PASS" ? "good" : r.data?.verdict === "FAIL" ? "bad" : "warn"}>{r.data?.coverageState ?? r.data?.verdict ?? "Unknown"}</Pill>
-                                  {r.data?.lastCrawlTime && <span className="ml-2 text-white/50">crawled {new Date(r.data.lastCrawlTime).toLocaleDateString("en-GB")}</span>}
-                                  {r.data?.link && (
-                                    <a href={r.data.link} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 underline">
-                                      Details <PiArrowSquareOut size={12} aria-hidden="true" />
-                                    </a>
-                                  )}
-                                </>
-                              )}
-                            </p>
-                          )}
+                          {r && r !== "loading" && (r.error ? <p className="mt-1 text-xs text-[#f0a08a]">{r.error}</p> : r.data && <GoogleVerdict data={r.data} />)}
                         </div>
                         {canEdit && (
-                          <div className="flex gap-2">
-                            <button type="button" className={SECONDARY} disabled={r === "loading"} onClick={() => inspect(l.url)}>
-                              <PiMagnifyingGlass size={14} aria-hidden="true" /> {r === "loading" ? "Checking" : "Check in Google"}
-                            </button>
-                            {indexing.indexNow && (
-                              <button type="button" className={SECONDARY} aria-label={`Send ${l.title} to Bing`} onClick={() => void act("one", { action: "indexnow", urls: [l.url] }, () => setNotice({ tone: "ok", text: `Sent ${l.ref || l.title} to Bing.` }))}>
-                                <PiLightning size={14} aria-hidden="true" />
+                          <div className="flex flex-wrap gap-2">
+                            <Tooltip content={HELP.checkGoogle}>
+                              <button type="button" className={SECONDARY} disabled={r === "loading"} onClick={() => inspect(l.url)}>
+                                <PiMagnifyingGlass size={14} aria-hidden="true" /> {r === "loading" ? "Asking Google…" : "Check in Google"}
                               </button>
+                            </Tooltip>
+                            {indexing.indexNow && (
+                              <Tooltip content={HELP.tellBing}>
+                                <button type="button" className={SECONDARY} disabled={sending.has(l.url) || busy === "indexnow"} aria-label={`Tell Bing now about ${l.title}`} onClick={() => void tellBing(l)}>
+                                  <PiLightning size={14} aria-hidden="true" /> {sending.has(l.url) ? "Telling Bing…" : "Tell Bing now"}
+                                </button>
+                              </Tooltip>
                             )}
                           </div>
                         )}
@@ -294,17 +411,30 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
       {tab === "health" && (
         <>
           <Card
-            title="Daily crawl check"
+            title="Daily site check"
+            help={HELP.health}
             aside={
               canEdit ? (
-                <button type="button" className={PRIMARY} disabled={busy !== null} onClick={() => void act("run", { action: "runHealth" }, () => { setNotice({ tone: "ok", text: "Check finished." }); void load(); })}>
-                  {busy === "run" ? "Checking the site…" : "Run check now"}
-                </button>
+                <Tooltip content={HELP.runCheck}>
+                  <button
+                    type="button"
+                    className={PRIMARY}
+                    disabled={busy !== null}
+                    onClick={() =>
+                      void act("run", { action: "runHealth" }, () => {
+                        setNotice({ tone: "ok", text: "The check has finished. The result is at the top of the list below." });
+                        void load();
+                      })
+                    }
+                  >
+                    {busy === "run" ? "Checking the site…" : "Run check now"}
+                  </button>
+                </Tooltip>
               ) : null
             }
           >
             <p className="text-sm text-white/60">
-              Every morning the workspace reads the sitemap and robots.txt the way Google, Bing and AI search crawlers do, opens a sample of pages including the newest listings, re-sends recent changes to Bing, and alerts admins if anything would stop the site being found.
+              Every morning the workspace opens the website the way Google, Bing, ChatGPT, Claude and Perplexity do, and warns admins if anything would stop pages being found.
             </p>
           </Card>
           {!runs ? (
@@ -313,23 +443,55 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
             <Notice>No checks have run yet. The first runs tomorrow morning, or press “Run check now”.</Notice>
           ) : (
             runs.map((run, i) => (
-              <Card key={run.id} title={`${new Date(run.checked_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}${run.trigger === "cron" ? "" : ` · by ${run.trigger}`}`} aside={run.ok ? <Pill tone="good">All readable</Pill> : <Pill tone="bad">Problems</Pill>}>
+              <Card
+                key={run.id}
+                title={`${new Date(run.checked_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}${run.trigger === "cron" ? " · daily check" : ` · run by ${run.trigger}`}`}
+                aside={
+                  <span className="inline-flex items-center">
+                    {run.ok ? <Pill tone="good">{run.report.findings.length ? "Readable, with warnings" : "All readable ✓"}</Pill> : <Pill tone="bad">Problems found</Pill>}
+                    <HelpTip label="this result">{run.ok ? HELP.allReadable : HELP.problems}</HelpTip>
+                  </span>
+                }
+              >
                 <p className="text-xs text-white/55">
-                  {run.report.sitemap.urls} pages in the sitemap ({run.report.sitemap.listings} listings) · {run.report.pages.length} opened{run.report.indexNow?.submitted ? ` · ${run.report.indexNow.submitted} recent changes re-sent to Bing` : ""}
+                  {run.report.sitemap.urls} pages on the site list ({run.report.sitemap.listings} listings) · {run.report.pages.length} opened and checked
+                  {run.report.indexNow?.submitted ? ` · Bing told about ${run.report.indexNow.submitted} recent change${run.report.indexNow.submitted === 1 ? "" : "s"}` : ""}
+                  {run.report.sitemapResubmission && "ok" in run.report.sitemapResubmission
+                    ? run.report.sitemapResubmission.ok
+                      ? " · Google asked to read the site list again"
+                      : " · Google couldn’t be asked to read the site list"
+                    : ""}
                 </p>
                 {run.report.findings.length > 0 && (
                   <details className="mt-2" open={i === 0}>
-                    <summary className="cursor-pointer text-sm">{run.report.findings.length} finding{run.report.findings.length === 1 ? "" : "s"}</summary>
-                    <ul className="mt-2 space-y-1 text-sm">
-                      {run.report.findings.map((f, k) => (
-                        <li key={k} className="flex gap-2">
-                          <Pill tone="bad">{f.check}</Pill>
-                          <span className="min-w-0 break-words">
-                            {f.url && <span className="text-white/50">{f.url.replace(/^https?:\/\/[^/]+/, "") || "/"}: </span>}
-                            {f.detail}
-                          </span>
-                        </li>
-                      ))}
+                    <summary className="min-h-9 cursor-pointer py-1 text-sm">
+                      {run.report.findings.length} thing{run.report.findings.length === 1 ? "" : "s"} to look at
+                    </summary>
+                    <ul className="mt-2 space-y-3 text-sm">
+                      {run.report.findings.map((f, k) => {
+                        const kind = FINDING_KIND[f.check] ?? { label: f.check, help: "" };
+                        const error = isError(f);
+                        const level = FINDING_LEVEL[error ? "error" : "warning"];
+                        const plain = plainFinding(f.check, f.detail);
+                        return (
+                          <li key={k} className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-3">
+                            <span className="inline-flex items-center gap-1 self-start">
+                              <Tooltip content={level.help}>
+                                <button type="button" className="inline-flex cursor-help">
+                                  <Pill tone={error ? "bad" : "warn"}>{level.label}</Pill>
+                                </button>
+                              </Tooltip>
+                              <Pill>{kind.label}</Pill>
+                              {kind.help && <HelpTip label={kind.label.toLowerCase()}>{kind.help}</HelpTip>}
+                            </span>
+                            <span className="min-w-0">
+                              {f.url && <span className="block break-all text-xs text-white/50">{f.url.replace(/^https?:\/\/[^/]+/, "") || "/"}</span>}
+                              <span className="block break-words">{plain}</span>
+                              {plain !== f.detail && <span className="mt-0.5 block break-words text-xs text-white/50">For the web team: {f.detail}</span>}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </details>
                 )}
@@ -342,17 +504,34 @@ export default function SearchApp({ canEdit, canManage, initialTab }: { canEdit:
   );
 }
 
+function Th({ children, help, right }: { children: string; help?: string; right?: boolean }) {
+  return (
+    <th className={`py-2 ${right ? "text-right" : ""}`}>
+      <span className={`inline-flex items-center gap-0.5 ${right ? "justify-end" : ""}`}>
+        {children}
+        {help && <HelpTip label={children.toLowerCase()}>{help}</HelpTip>}
+      </span>
+    </th>
+  );
+}
+
 function Table({ rows, label, url }: { rows: Row[]; label: string; url?: boolean }) {
   if (!rows.length) return <p className="text-sm text-white/50">No data for this period yet.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[420px] text-sm">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-[0.12em] text-white/45">
-            <th className="py-2">{label}</th>
-            <th className="py-2 text-right">Clicks</th>
-            <th className="py-2 text-right">Shown</th>
-            <th className="py-2 text-right">Position</th>
+          <tr className="text-left text-xs uppercase tracking-[0.1em] text-white/45">
+            <Th>{label}</Th>
+            <Th right help={HELP.clicks}>
+              Clicks
+            </Th>
+            <Th right help={HELP.shown}>
+              Shown
+            </Th>
+            <Th right help={HELP.position}>
+              Position
+            </Th>
           </tr>
         </thead>
         <tbody className="divide-y divide-white/[0.06]">

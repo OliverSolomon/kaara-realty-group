@@ -171,7 +171,7 @@ export default function SiteEditor() {
       const kept = [...changes.slice(0, applied), change].slice(-HISTORY_MAX);
       setHistory({ changes: kept, applied: kept.length });
       stop(false);
-      setNote({ ok: true, text: data.published ? "Published. Visitors see it on their next visit." : "Saved as a draft. Someone with Content access publishes it." });
+      setNote({ ok: true, text: data.published ? "Published. Visitors see it on their next visit." : "Saved as a draft. It goes live when the draft is published in the workspace." });
     } catch (error) {
       setNote({ ok: false, text: (error as Error).message });
     } finally {
@@ -210,7 +210,7 @@ export default function SiteEditor() {
           applied += 1;
           setHistory({ changes, applied });
         }
-        setNote({ ok: true, text: published ? "Done. Visitors see it on their next visit." : "Saved as a draft. Someone with Content access publishes it." });
+        setNote({ ok: true, text: published ? "Done. Visitors see it on their next visit." : "Saved as a draft. It goes live when the draft is published in the workspace." });
       } catch (error) {
         setNote({ ok: false, text: `Stopped: ${(error as Error).message}` });
       } finally {

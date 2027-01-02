@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PiCheckCircle, PiWarningCircle, PiArrowRight } from "react-icons/pi";
 import { readAttribution } from "@/lib/attribution";
+import { trackLead } from "@/lib/dataLayer";
 
 export type EnquiryKind = "buy" | "viewing" | "booking" | "tour";
 
@@ -164,6 +165,7 @@ export default function EnquiryForm({ kind, listing, listingSlug, className = ""
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "We could not send that request");
+      trackLead(window.location.pathname === "/contact" ? "contact" : "enquiry", { enquiryKind: kind, listingRef: listingSlug });
       setStatus("sent");
       form.reset();
     } catch (err) {

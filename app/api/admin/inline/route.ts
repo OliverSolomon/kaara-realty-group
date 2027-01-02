@@ -145,13 +145,16 @@ export async function POST(request: Request) {
     }
 
     // Never published (a page singleton that still shows its built-in copy, or a draft-only item), or a co-editor.
+    // A page that still shows its built-in copy (nothing saved yet) is published with this change; a draft-only item
+    // keeps being a draft, so its other unfinished changes do not go live. Co-editors save a draft.
     const base: Record<string, unknown> = { ...(singleton && !current ? seedSingleton(type) : {}), ...((current as Record<string, unknown>) ?? {}) };
-    const previous = getPath(publish ? base : (current ?? base), keys);
+    const goLive = publish && !draft;
+    const previous = getPath(goLive ? base : (current ?? base), keys);
     const next = setPath(base, keys, value);
-    if (publish) await publishDocument(type, docId, next, current?._rev ?? null);
+    if (goLive) await publishDocument(type, docId, next, current?._rev ?? null);
     else await saveDraft(type, docId, next, current?._rev ?? null);
-    await audit(staff.email, publish ? "content.inline_publish" : "content.inline_draft", `${type}:${docId}`, { path });
-    return Response.json({ ok: true, published: publish, value, previous });
+    await audit(staff.email, goLive ? "content.inline_publish" : "content.inline_draft", `${type}:${docId}`, { path });
+    return Response.json({ ok: true, published: goLive, value, previous });
   } catch (error) {
     if (error instanceof CmsError) return Response.json({ error: error.message }, { status: error.status });
     if ((error as { statusCode?: number })?.statusCode === 409) {

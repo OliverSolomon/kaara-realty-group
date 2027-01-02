@@ -81,3 +81,15 @@ async function recordSubmissions(urls: string[], ok: boolean, status: number) {
     )
     .catch((error) => console.error("[indexnow] could not record the submission:", error));
 }
+
+/** When each page was last sent to Bing and the other engines, and whether they accepted it. Empty without a database. */
+export async function lastSubmissions(urls: string[]): Promise<Map<string, { ok: boolean; at: string }>> {
+  const pool = getPool();
+  const map = new Map<string, { ok: boolean; at: string }>();
+  if (!pool || !urls.length) return map;
+  const { rows } = await pool
+    .query<{ url: string; ok: boolean; submitted_at: Date }>("SELECT url, ok, submitted_at FROM index_submissions WHERE url = ANY($1)", [urls])
+    .catch(() => ({ rows: [] as { url: string; ok: boolean; submitted_at: Date }[] }));
+  for (const row of rows) map.set(row.url, { ok: row.ok, at: new Date(row.submitted_at).toISOString() });
+  return map;
+}

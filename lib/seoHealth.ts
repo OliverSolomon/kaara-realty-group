@@ -6,10 +6,17 @@
  */
 
 export interface SeoFinding {
-  check: "sitemap" | "robots" | "page";
+  check: "sitemap" | "robots" | "page" | "structured-data";
   url?: string;
   detail: string;
+  /**
+   * "warning" makes pages weaker in search but does not stop them being found: it is shown, but the run still counts
+   * as readable and nobody is alerted. Anything else (no level, as in runs from before levels existed) is an error.
+   */
+  level?: "error" | "warning";
 }
+
+export const isError = (finding: SeoFinding) => finding.level !== "warning";
 
 export interface SeoPageResult {
   url: string;
@@ -115,6 +122,10 @@ export function checkSitemapXml(xml: string, base: string): { entries: SitemapEn
   }
 
   if (!entries.length) findings.push({ check: "sitemap", detail: "The sitemap lists no usable URLs." });
+  const undated = entries.filter((entry) => entry.lastmod === null);
+  if (undated.length) {
+    findings.push({ check: "sitemap", level: "warning", url: undated[0].loc, detail: `${undated.length} sitemap URL${undated.length === 1 ? " has" : "s have"} no <lastmod> date, so search engines cannot tell when they changed.` });
+  }
   return { entries, findings };
 }
 
@@ -193,6 +204,65 @@ export function checkRobots(text: string): SeoFinding[] {
   return findings;
 }
 
+/* ───────────────────────────── Structured data ───────────────────────────── */
+
+type Ld = Record<string, unknown>;
+
+/** The fields Google and AI assistants rely on, for each schema.org type the site publishes. */
+const REQUIRED: Record<string, string[]> = {
+  Organization: ["name", "url", "logo"],
+  RealEstateAgent: ["name", "url", "address"],
+  WebSite: ["name", "url"],
+  RealEstateListing: ["name", "url"],
+  Product: ["name"],
+  Offer: ["price", "priceCurrency"],
+  BlogPosting: ["headline", "datePublished", "dateModified", "author", "image"],
+  Article: ["headline", "datePublished", "author"],
+  BreadcrumbList: ["itemListElement"],
+  FAQPage: ["mainEntity"],
+  Question: ["name", "acceptedAnswer"],
+  Answer: ["text"],
+  Place: ["name"],
+};
+
+/**
+ * Every JSON-LD block on a page must parse (a broken one is ignored whole by Google), and each entity (a top-level node,
+ * or one in @graph) must carry the fields above. Nested nodes are only checked for the types that are never a mere
+ * mention: a listing's Offer, or an FAQ's Question and Answer. A nested Organization such as a Product's brand or an
+ * article's author is a reference, not the company's own entry. Each missing field is reported once per page.
+ */
+export function structuredDataProblems(html: string): { level: "error" | "warning"; detail: string }[] {
+  const problems: { level: "error" | "warning"; detail: string }[] = [];
+  const blocks = [...html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const seen = new Set<string>();
+  const NESTED = new Set(["Offer", "Question", "Answer"]);
+  const visit = (node: unknown, entity: boolean) => {
+    if (Array.isArray(node)) return node.forEach((item) => visit(item, entity));
+    if (!node || typeof node !== "object") return;
+    const obj = node as Ld;
+    for (const type of ([] as unknown[]).concat(obj["@type"] ?? []).filter((item) => entity || NESTED.has(String(item)))) {
+      for (const field of REQUIRED[String(type)] ?? []) {
+        const value = obj[field];
+        const key = `${type}.${field}`;
+        if ((value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) && !seen.has(key)) {
+          seen.add(key);
+          problems.push({ level: "warning", detail: `${type} structured data has no "${field}".` });
+        }
+      }
+    }
+    for (const [key, value] of Object.entries(obj)) if (key !== "@context") visit(value, key === "@graph");
+  };
+  if (!blocks.length) problems.push({ level: "warning", detail: "The page has no structured data (JSON-LD)." });
+  for (const raw of blocks) {
+    try {
+      visit(JSON.parse(raw), true);
+    } catch {
+      problems.push({ level: "error", detail: "A JSON-LD block is not valid JSON, so search engines ignore it." });
+    }
+  }
+  return problems;
+}
+
 /* ───────────────────────────── Pages ───────────────────────────── */
 
 function tags(html: string, name: "link" | "meta") {
@@ -259,13 +329,14 @@ async function checkPage(url: string): Promise<{ result: SeoPageResult; findings
       else if (!sameUrl(new URL(canonicals[0], url).href, url)) {
         findings.push({ check: "page", url, detail: `Canonical points elsewhere: ${canonicals[0]}` });
       }
+      for (const problem of structuredDataProblems(html)) findings.push({ check: "structured-data", url, ...problem });
     } else {
       await response.body?.cancel();
     }
   } catch (error) {
     findings.push({ check: "page", url, detail: `Fetch failed: ${error instanceof Error ? error.message : String(error)}` });
   }
-  return { result: { url, status, ok: !findings.length }, findings };
+  return { result: { url, status, ok: !findings.some(isError) }, findings };
 }
 
 async function mapLimited<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
@@ -350,13 +421,13 @@ export async function runSeoHealth(baseUrl: string, options: Options = {}): Prom
   report.pages = checked.map((c) => c.result);
   findings.push(...checked.flatMap((c) => c.findings));
 
-  report.ok = findings.length === 0;
+  report.ok = !findings.some(isError);
   return report;
 }
 
 /** A short plain-text summary for a notification or a terminal. */
 export function summariseFindings(report: SeoHealthReport, limit = 6) {
-  const lines = report.findings.slice(0, limit).map((f) => `• ${f.url ? `${f.url}: ` : ""}${f.detail}`);
+  const lines = [...report.findings].sort((a, b) => Number(isError(b)) - Number(isError(a))).slice(0, limit).map((f) => `• ${f.url ? `${f.url}: ` : ""}${f.detail}`);
   const more = report.findings.length - lines.length;
   return [...lines, ...(more > 0 ? [`…and ${more} more.`] : [])].join("\n");
 }

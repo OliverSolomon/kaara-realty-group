@@ -24,7 +24,7 @@ export default async function ContentListPage({
   const q = (query.q ?? "").slice(0, 80);
   const status = query.status === "draft" || query.status === "published" ? query.status : null;
   const all = await listDocuments(type, listing, q);
-  const items = all.filter((item) => !status || (status === "draft" ? item.draft : !item.draft));
+  const items = all.filter((item) => !status || (status === "draft" ? item.draft : item.published));
   const statusHref = (next: string | null) => {
     const search = new URLSearchParams();
     if (listing) search.set("listing", listing);
@@ -33,7 +33,8 @@ export default async function ContentListPage({
     const suffix = search.toString();
     return `/admin/content/${type}${suffix ? `?${suffix}` : ""}`;
   };
-  const title = listing ? LISTING_TITLES[listing] : CMS_TYPES[type].title;
+  // The same names as the sidebar.
+  const title = listing ? LISTING_TITLES[listing] : type === "property" ? "Listings" : type === "post" ? "Market Insights" : CMS_TYPES[type].title;
 
   return (
     <>
