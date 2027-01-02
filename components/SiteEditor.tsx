@@ -58,19 +58,24 @@ export default function SiteEditor() {
   const [session, setSession] = useState<Session | null>(null);
   const [on, setOn] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editing, setEditingState] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [page, setPage] = useState<string | null>(null);
   const [box, setBox] = useState<{ top: number; left: number } | null>(null);
-  const [history, setHistoryState] = useState<History>({ changes: [], applied: 0 });
+  // Nothing renders before the session is known, so reading localStorage here cannot cause a hydration mismatch.
+  const [history, setHistoryState] = useState<History>(() => (typeof window === "undefined" ? { changes: [], applied: 0 } : loadHistory()));
   const [showHistory, setShowHistory] = useState(false);
   const [stepping, setStepping] = useState(false);
   const [isTranslated, setIsTranslated] = useState(false);
+  // Event handlers read the latest values from refs; the setters below keep refs and state together.
   const editingRef = useRef<Editing | null>(null);
-  editingRef.current = editing;
   const historyRef = useRef(history);
-  historyRef.current = history;
+
+  const setEditing = useCallback((next: Editing | null) => {
+    editingRef.current = next;
+    setEditingState(next);
+  }, []);
 
   const setHistory = useCallback((next: History) => {
     historyRef.current = next;
@@ -79,9 +84,13 @@ export default function SiteEditor() {
   }, []);
 
   useEffect(() => {
-    setHistoryState(loadHistory());
     // Another tab edited the website: keep this tab's history in step.
-    const onStorage = (event: StorageEvent) => event.key === HISTORY_KEY && setHistoryState(loadHistory());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== HISTORY_KEY) return;
+      const next = loadHistory();
+      historyRef.current = next;
+      setHistoryState(next);
+    };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
@@ -141,7 +150,7 @@ export default function SiteEditor() {
     current.el.classList.remove("cms-active");
     setEditing(null);
     setBox(null);
-  }, []);
+  }, [setEditing]);
 
   const save = useCallback(async () => {
     const current = editingRef.current;
@@ -273,7 +282,7 @@ export default function SiteEditor() {
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", onScroll);
     };
-  }, [canEditHere, blockedByTranslation, place, save, stop, goTo]);
+  }, [canEditHere, blockedByTranslation, place, save, stop, goTo, setEditing]);
 
   const toggle = () => {
     const next = !on;
